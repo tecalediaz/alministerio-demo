@@ -15,6 +15,7 @@ import {
   isAccountsUnlockPath,
   verifyAccountsGateToken,
 } from "@/lib/auth/accounts-gate-token";
+import { isDemoMode } from "@/lib/demo/mode";
 import { isPublicPath, publicRewriteFor } from "@/lib/auth/public-paths";
 import {
   AUTH_PATHS,
@@ -116,8 +117,10 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
+  // En la demo nadie se da de baja: se evita el pedido extra a otra función en cada carga.
   if (
     session &&
+    !isDemoMode() &&
     shouldCheckSessionFreshness(pathname, request) &&
     (await sessionCookieIsStale(request))
   ) {

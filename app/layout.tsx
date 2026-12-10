@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { PwaBootstrap } from "@/components/pwa-bootstrap";
 import { themeInitScript } from "@/lib/theme";
 import { DemoBanner } from "@/components/demo/demo-banner";
+import { DemoWarmup } from "@/components/demo/demo-warmup";
 import { isDemoMode } from "@/lib/demo/mode";
 import "./globals.css";
 
@@ -66,7 +67,12 @@ export default function RootLayout({
         </Script>
         <ThemeProvider>
           <PwaBootstrap />
-          {isDemoMode() ? <DemoBanner /> : null}
+          {isDemoMode() ? (
+            <>
+              <DemoBanner />
+              <DemoWarmup />
+            </>
+          ) : null}
           {children}
         </ThemeProvider>
       </body>
