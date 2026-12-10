@@ -1,0 +1,1409 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  /* Tokens alineados a Linea (HSL institucionales). */
+  --background: hsl(214 32% 91%);
+  --foreground: hsl(215 25% 27%);
+  --sidebar: hsl(226 100% 97%);
+  --card: hsl(0 0% 100%);
+  --border: hsl(211 25% 82%);
+  --muted: hsl(214 20% 31%);
+  --muted-bg: hsl(212 29% 87%);
+  --accent: hsl(221 83% 53%);
+  --accent-soft: hsl(217 91% 60%);
+  --accent-fg: hsl(0 0% 100%);
+  --ring: hsl(221 83% 53%);
+  --destructive: hsl(0 72% 51%);
+  --success: hsl(160 84% 39%);
+  --overlay: rgb(15 23 42 / 0.4);
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
+  --shadow-md: 0 10px 28px -12px rgb(15 23 42 / 0.16);
+  --shadow-lg: 0 24px 48px -16px rgb(15 23 42 / 0.28);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 380ms;
+  --radius: 0.5rem;
+  --page-max: 1600px;
+  --page-px: 1rem;
+  --header-top: max(1.5rem, calc(0.5rem + env(safe-area-inset-top, 0px)));
+  /* Filas “sugerencia IA” en preparación (evita bg claros sin variante dark en <tr>). */
+  --prep-pair-0-bg: rgb(254 243 199 / 0.55);
+  --prep-pair-1-bg: rgb(224 242 254 / 0.5);
+  --prep-pair-2-bg: rgb(220 252 231 / 0.5);
+  --prep-pair-3-bg: rgb(237 233 254 / 0.45);
+  --prep-pair-4-bg: rgb(255 228 230 / 0.45);
+  /* Liquid Glass (Apple): selector activo del sidebar. */
+  --nav-glass-fill: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.34) 0%,
+    rgb(255 255 255 / 0.12) 46%,
+    rgb(255 255 255 / 0.07) 100%
+  );
+  --nav-glass-spec: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.48) 0%,
+    rgb(255 255 255 / 0.1) 28%,
+    transparent 58%
+  );
+  --nav-glass-refract: linear-gradient(
+    115deg,
+    rgb(255 255 255 / 0.22) 0%,
+    transparent 24%,
+    transparent 76%,
+    rgb(255 255 255 / 0.08) 100%
+  );
+  --nav-glass-border: rgb(255 255 255 / 0.38);
+  --nav-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.52),
+    inset 0 -1px 0 rgb(255 255 255 / 0.08),
+    0 1px 1px rgb(15 23 42 / 0.04);
+}
+
+html.dark {
+  color-scheme: dark;
+  --background: hsl(240 5% 7%);
+  --foreground: hsl(240 6% 90%);
+  --sidebar: hsl(240 5% 17%);
+  --card: hsl(240 5% 12%);
+  --border: hsl(240 4% 22%);
+  --overlay: rgb(0 0 0 / 0.5);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-md: 0 12px 32px -12px rgb(0 0 0 / 0.55);
+  --shadow-lg: 0 24px 48px -16px rgb(0 0 0 / 0.7);
+  --prep-pair-0-bg: rgb(69 26 3 / 0.55);
+  --prep-pair-1-bg: rgb(12 74 110 / 0.45);
+  --prep-pair-2-bg: rgb(6 78 59 / 0.45);
+  --prep-pair-3-bg: rgb(59 7 100 / 0.4);
+  --prep-pair-4-bg: rgb(88 28 28 / 0.45);
+  --muted: hsl(240 5% 84%);
+  --muted-bg: hsl(240 5% 17%);
+  --accent: hsl(217 91% 60%);
+  --accent-soft: hsl(217 91% 60%);
+  --accent-fg: hsl(0 0% 100%);
+  --ring: hsl(217 91% 60%);
+  --destructive: hsl(0 91% 71%);
+  --success: hsl(158 64% 52%);
+  --nav-glass-fill: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.14) 0%,
+    rgb(255 255 255 / 0.055) 48%,
+    rgb(255 255 255 / 0.03) 100%
+  );
+  --nav-glass-spec: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.26) 0%,
+    rgb(255 255 255 / 0.06) 22%,
+    transparent 52%
+  );
+  --nav-glass-refract: linear-gradient(
+    115deg,
+    rgb(255 255 255 / 0.14) 0%,
+    transparent 26%,
+    transparent 74%,
+    rgb(255 255 255 / 0.05) 100%
+  );
+  --nav-glass-border: rgb(255 255 255 / 0.18);
+  --nav-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 -1px 0 rgb(0 0 0 / 0.28),
+    0 1px 2px rgb(0 0 0 / 0.22);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-muted-bg: var(--muted-bg);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-overlay: var(--overlay);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  font-feature-settings: "ss01" on, "ss02" on, "cv01" on;
+}
+
+.glass {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+}
+
+/**
+ * Liquid Glass (Apple): material compartido — sidebar activo y chrome de modales.
+ * Vidrio translúcido + saturación + highlight especular. No blanco opaco.
+ */
+.liquid-glass,
+.nav-liquid-glass,
+.nav-liquid-glass-fill::before {
+  border: 1px solid var(--nav-glass-border);
+  background: var(--nav-glass-spec), var(--nav-glass-fill);
+  box-shadow: var(--nav-glass-shadow);
+  /* vars: LightningCSS tira `backdrop-filter: blur()` y deja solo -webkit- (Chrome no lo aplica). */
+  --lg-backdrop: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: var(--lg-backdrop);
+  backdrop-filter: var(--lg-backdrop);
+}
+
+.liquid-glass {
+  border-radius: 1rem;
+  background:
+    var(--nav-glass-spec),
+    var(--nav-glass-fill),
+    color-mix(in oklab, var(--card) 88%, transparent);
+  box-shadow: var(--nav-glass-shadow), var(--shadow-md);
+  --lg-backdrop: blur(40px) saturate(180%);
+  -webkit-backdrop-filter: var(--lg-backdrop);
+  backdrop-filter: var(--lg-backdrop);
+}
+
+.liquid-glass-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay);
+}
+
+/* Gate de Cuentas: el velo vive en `main`, no cubre el sidebar desktop. */
+.liquid-glass-overlay.liquid-glass-overlay-contained {
+  position: absolute;
+}
+
+.nav-liquid-glass,
+.nav-liquid-glass-fill::before {
+  border-radius: 0.75rem;
+}
+
+.nav-liquid-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--nav-glass-refract);
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.nav-liquid-glass {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  overflow: hidden;
+  will-change: transform, width, height;
+}
+
+.nav-liquid-glass.is-ready {
+  transition:
+    transform var(--duration-slow) var(--ease-out),
+    width var(--duration-slow) var(--ease-out),
+    height var(--duration-slow) var(--ease-out),
+    opacity var(--duration-fast) ease;
+}
+
+.nav-liquid-glass-fill {
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.nav-liquid-glass-fill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass,
+  .nav-liquid-glass,
+  .nav-liquid-glass-fill::before {
+    background: color-mix(in oklab, var(--card) 92%, transparent);
+  }
+
+  .liquid-glass-overlay {
+    background: color-mix(in oklab, var(--overlay) 82%, var(--background));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-liquid-glass.is-ready {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass {
+    background:
+      var(--nav-glass-spec),
+      color-mix(in oklab, var(--card) 94%, transparent);
+  }
+
+  .liquid-glass-overlay {
+    background: color-mix(in oklab, var(--overlay) 88%, var(--background));
+  }
+}
+
+/**
+ * Foco de botones: sin anillo/borde. Brillo interior + highlight (WCAG via :focus-visible).
+ * El clic de mouse no deja rectángulo (:focus:not(:focus-visible) se limpia).
+ */
+:is(
+  button,
+  [role="button"],
+  [role="radio"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  .ui-btn,
+  nav[aria-label="Navegación del panel"] a
+):focus,
+:is(
+  button,
+  [role="button"],
+  [role="radio"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  .ui-btn,
+  nav[aria-label="Navegación del panel"] a
+):focus-visible {
+  outline: none;
+  --tw-ring-inset: ;
+  --tw-ring-offset-width: 0px;
+  --tw-ring-offset-color: transparent;
+  --tw-ring-color: transparent;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+:is(
+  button,
+  [role="button"],
+  [role="radio"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  .ui-btn,
+  nav[aria-label="Navegación del panel"] a
+):focus:not(:focus-visible) {
+  box-shadow: none;
+  filter: none;
+}
+
+:is(
+  button,
+  [role="button"],
+  [role="radio"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  .ui-btn,
+  nav[aria-label="Navegación del panel"] a
+):focus-visible {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 12px 22px rgb(255 255 255 / 0.12);
+  filter: brightness(1.07);
+}
+
+html.dark :is(
+  button,
+  [role="button"],
+  [role="radio"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  .ui-btn,
+  nav[aria-label="Navegación del panel"] a
+):focus-visible {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 12px 22px rgb(255 255 255 / 0.06);
+  filter: brightness(1.12);
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --page-px: 1.5rem;
+  }
+}
+
+@media (min-width: 1536px) {
+  :root {
+    --page-px: 2rem;
+  }
+}
+
+.header-controls :is(button, a, input) {
+  opacity: 1;
+}
+
+button {
+  cursor: pointer;
+}
+
+/** Transición suave al cambiar claro/oscuro (clase temporal desde lib/theme). */
+html.theme-animating,
+html.theme-animating body,
+html.theme-animating body *:not(svg):not(path):not(circle):not(line):not(polyline):not(polygon):not(img):not(video) {
+  transition:
+    background-color 0.35s ease,
+    color 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease,
+    fill 0.35s ease,
+    stroke 0.35s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-animating,
+  html.theme-animating body,
+  html.theme-animating body * {
+    transition: none !important;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.35s;
+  animation-timing-function: ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
+
+/**
+ * Instalada como app (Añadir a inicio): altura real del viewport y sin «hueco»
+ * bajo la barra fija en iOS/Android.
+ */
+@media (display-mode: standalone) {
+  html {
+    height: 100%;
+    height: 100dvh;
+    height: -webkit-fill-available;
+  }
+
+  body {
+    min-height: 100%;
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
+  }
+}
+
+/* Menú lateral móvil: entrada y salida desde la izquierda. */
+.mobile-sidebar-layer {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out), visibility 0s 200ms;
+}
+.mobile-sidebar-layer.is-open {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+.mobile-sidebar-panel {
+  transform: translateX(-100%);
+  transition: transform 200ms var(--ease-out);
+}
+.mobile-sidebar-layer.is-open .mobile-sidebar-panel { transform: translateX(0); }
+@media (prefers-reduced-motion: reduce) {
+  .mobile-sidebar-layer, .mobile-sidebar-panel { transition: none; }
+}
+@media (max-width: 1023px) {
+  .dashboard-main-scroll, .dashboard-main-scroll-calendar { padding-top: 1.25rem; }
+}
+
+/**
+ * Encabezado móvil fijo y opaco: Safari en iOS 26 desenfoca lo que queda bajo la
+ * barra de estado si el encabezado no es fixed/sticky (WebKit 301756) y tiñe esa
+ * franja con el fondo de html/body. Alto = botón (40px) + pb 12px + borde 1px + pt.
+ */
+@media (max-width: 1023px) {
+  :root {
+    --mobile-header-h: calc(53px + max(0.75rem, env(safe-area-inset-top, 0px)));
+  }
+  .mobile-app-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 50;
+    height: var(--mobile-header-h);
+  }
+  #dashboard-main { padding-top: var(--mobile-header-h); }
+  html:has(.mobile-app-header),
+  html:has(.mobile-app-header) body { background-color: var(--sidebar); }
+}
+
+/**
+ * Móvil / tablet (< lg): evita zoom al enfocar inputs en iOS (font-size mín. 16px).
+ * Excluye tipos que no deben agrandarse.
+ */
+@media (max-width: 1023px) {
+  input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="hidden"],
+      [type="image"]
+    ),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+@keyframes copy-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1.02);
+  }
+}
+
+.copy-feedback-pop {
+  animation: copy-pop 0.38s ease-out both;
+}
+
+@keyframes cal-month-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cal-month-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cal-month-label-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.cal-month-layer {
+  will-change: opacity;
+}
+
+.cal-month-in {
+  animation: cal-month-in 200ms ease both;
+}
+
+.cal-month-out {
+  pointer-events: none;
+  animation: cal-month-out 200ms ease both;
+}
+
+.cal-month-label-in {
+  animation: cal-month-label-in 200ms ease both;
+}
+
+.cal-form-swap {
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease;
+}
+
+.cal-form-swap-show {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.cal-form-swap-hide-left,
+.cal-form-swap-hide-right {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.cal-form-swap-hide-left {
+  transform: translate3d(-14px, 0, 0);
+}
+
+.cal-form-swap-hide-right {
+  transform: translate3d(14px, 0, 0);
+}
+
+.cal-time-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease;
+}
+
+.cal-time-fold-open {
+  grid-template-rows: 1fr;
+}
+
+.cal-time-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cal-time-fold-inner > * {
+  opacity: 0;
+  transform: translate3d(0, -8px, 0);
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease;
+}
+
+.cal-time-fold-open .cal-time-fold-inner > * {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@keyframes cal-dialog-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cal-dialog-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.cal-dialog-overlay {
+  animation: cal-dialog-overlay-in 220ms ease both;
+}
+
+.cal-dialog-panel {
+  animation: cal-dialog-panel-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cal-dialog-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cal-dialog-panel-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+}
+
+.cal-dialog-overlay-out {
+  animation: cal-dialog-overlay-out 200ms ease both;
+}
+
+.cal-dialog-panel-out {
+  animation: cal-dialog-panel-out 200ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-form-swap,
+  .cal-time-fold,
+  .cal-time-fold-inner > * {
+    transition: none;
+  }
+
+  .cal-form-swap-hide-left,
+  .cal-form-swap-hide-right {
+    transform: none;
+  }
+
+  .cal-time-fold-inner > * {
+    transform: none;
+  }
+}
+
+.cal-ai-scroll {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 2.75rem,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 2.75rem,
+    #000 100%
+  );
+}
+
+.cal-ai-scroll-fade {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 10;
+  height: 2.75rem;
+  background: linear-gradient(
+    to bottom,
+    var(--card) 30%,
+    color-mix(in oklab, var(--card) 55%, transparent) 65%,
+    transparent
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  mask-image: linear-gradient(to bottom, #000 40%, transparent);
+}
+
+.cal-chip-copy {
+  display: inline-block;
+  font-size: 0.8rem;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+}
+
+@media (min-width: 640px) {
+  .cal-chip-copy {
+    font-size: 0.85rem;
+  }
+}
+
+.cal-chip-marquee .cal-chip-copy {
+  padding-right: 1.5rem;
+}
+
+.cal-chip-marquee {
+  display: flex;
+  width: max-content;
+  animation: cal-chip-marquee var(--cal-chip-ms, 8s) linear infinite;
+}
+
+button:hover .cal-chip-marquee,
+button:focus-visible .cal-chip-marquee {
+  animation-play-state: paused;
+}
+
+@keyframes cal-chip-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.cal-sq-loader {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.cal-sq-loader .cal-sq {
+  background: var(--foreground);
+  width: 4px;
+  height: 4px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-top: -2px;
+  margin-left: -2px;
+}
+
+.cal-sq-loader .cal-sq:nth-child(1) {
+  margin-top: -8px;
+  margin-left: -8px;
+  animation: cal-sq-fade 675ms ease-in-out 0s infinite alternate;
+}
+
+.cal-sq-loader .cal-sq:nth-child(2) {
+  margin-top: -8px;
+  animation: cal-sq-fade 675ms ease-in-out 75ms infinite alternate;
+}
+
+.cal-sq-loader .cal-sq:nth-child(3) {
+  margin-top: -8px;
+  margin-left: 4px;
+  animation: cal-sq-fade 675ms ease-in-out 150ms infinite;
+}
+
+.cal-sq-loader .cal-sq:nth-child(4) {
+  margin-left: -8px;
+  animation: cal-sq-fade 675ms ease-in-out 225ms infinite;
+}
+
+.cal-sq-loader .cal-sq:nth-child(5) {
+  animation: cal-sq-fade 675ms ease-in-out 300ms infinite;
+}
+
+.cal-sq-loader .cal-sq:nth-child(6) {
+  margin-left: 4px;
+  animation: cal-sq-fade 675ms ease-in-out 375ms infinite;
+}
+
+.cal-sq-loader .cal-sq:nth-child(7) {
+  margin-top: 4px;
+  margin-left: -8px;
+  animation: cal-sq-fade 675ms ease-in-out 450ms infinite;
+}
+
+.cal-sq-loader .cal-sq:nth-child(8) {
+  margin-top: 4px;
+  animation: cal-sq-fade 675ms ease-in-out 525ms infinite;
+}
+
+.cal-sq-loader .cal-sq:nth-child(9) {
+  margin-top: 4px;
+  margin-left: 4px;
+  animation: cal-sq-fade 675ms ease-in-out 600ms infinite;
+}
+
+@keyframes cal-sq-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cal-plus-twirl {
+  0%,
+  58% {
+    transform: rotate(0deg);
+  }
+  78% {
+    transform: rotate(180deg);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+.cal-plus-spin {
+  animation: cal-plus-twirl 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-month-in,
+  .cal-month-out,
+  .cal-month-label-in,
+  .cal-chip-marquee,
+  .cal-form-swap,
+  .cal-sq-loader .cal-sq,
+  .cal-dialog-overlay,
+  .cal-dialog-panel,
+  .cal-dialog-overlay-out,
+  .cal-dialog-panel-out,
+  .cal-plus-spin {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy-feedback-pop {
+    animation: none;
+  }
+}
+
+/** Banda luminosa que cruza el placeholder (miniaturas / lightbox). */
+@keyframes media-skeleton-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+.media-skeleton-shimmer {
+  animation: media-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-skeleton-shimmer {
+    animation: none;
+  }
+}
+
+/** Textareas de copies en detalle: crecen con el texto (sin scroll interno). */
+.copy-editor-textarea {
+  overflow: hidden;
+  resize: none;
+}
+
+/** Botón "Sugerencia IA": borde giratorio azul-violeta + halo pulsante. */
+
+@keyframes prep-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes prep-ai-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 8px rgba(99, 102, 241, 0.45),
+      0 0 24px rgba(139, 92, 246, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 0 14px rgba(59, 130, 246, 0.55),
+      0 0 32px rgba(168, 85, 247, 0.3);
+  }
+}
+
+.prep-ai-shell {
+  position: relative;
+  display: inline-flex;
+  border-radius: 0.5rem;
+  padding: 2.5px;
+}
+
+.prep-ai-shell-field {
+  position: relative;
+  display: flex;
+  border-radius: 0.5rem;
+  padding: 2px;
+}
+
+.prep-ai-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.prep-ai-orbit {
+  position: absolute;
+  inset: -20rem;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  background: conic-gradient(
+    from 0deg,
+    #2563eb,
+    #4f46e5,
+    #7c3aed,
+    #a855f7,
+    #8b5cf6,
+    #6366f1,
+    #3b82f6,
+    #2563eb
+  );
+}
+
+.prep-ai-shell[data-state="pending"] .prep-ai-orbit {
+  opacity: 1;
+  animation: prep-ai-spin 0.7s linear infinite;
+}
+
+.prep-ai-shell[data-state="active"] {
+  animation: prep-ai-glow 2.4s ease-in-out infinite;
+}
+
+.prep-ai-shell[data-state="active"] .prep-ai-orbit {
+  opacity: 1;
+  animation: prep-ai-spin 2.8s linear infinite;
+}
+
+.prep-ai-shell-field[data-state="active"] {
+  animation: prep-ai-glow 1.4s ease-in-out 2;
+}
+
+.prep-ai-shell-field[data-state="active"] .prep-ai-orbit {
+  opacity: 1;
+  animation: prep-ai-spin 1.4s linear 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prep-ai-shell[data-state="active"],
+  .prep-ai-shell[data-state="pending"] {
+    animation: none !important;
+  }
+  .prep-ai-shell[data-state="active"] .prep-ai-orbit,
+  .prep-ai-shell[data-state="pending"] .prep-ai-orbit {
+    animation: none !important;
+    opacity: 0.85;
+  }
+  .prep-ai-shell[data-state="active"] {
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.5);
+  }
+}
+
+/** Botón de IA reutilizable (gradiente violeta → azul). */
+.prep-ai-btn {
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 50%, #2563eb 100%);
+  color: #fff;
+  border: none;
+}
+.prep-ai-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #6d28d9 0%, #4338ca 50%, #1d4ed8 100%);
+}
+
+/** Fila sugerida por IA: shimmer horizontal tenue. */
+@keyframes prep-row-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+tr.prep-ai-row,
+.prep-ai-row {
+  position: relative;
+  background-size: 200% 100%;
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(139, 92, 246, 0.06) 44%,
+    rgba(99, 102, 241, 0.10) 50%,
+    rgba(139, 92, 246, 0.06) 56%,
+    transparent 70%
+  );
+  animation: prep-row-shimmer 3.5s ease-in-out infinite;
+}
+
+html.dark tr.prep-ai-row,
+html.dark .prep-ai-row {
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(139, 92, 246, 0.08) 44%,
+    rgba(99, 102, 241, 0.14) 50%,
+    rgba(139, 92, 246, 0.08) 56%,
+    transparent 70%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  tr.prep-ai-row,
+  .prep-ai-row {
+    animation: none;
+    background-image: none;
+  }
+}
+
+/** Formularios / paneles de cuentas: entrada suave al expandir. */
+@keyframes portfolio-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.portfolio-panel-animate-in {
+  animation: portfolio-panel-in 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-panel-animate-in {
+    animation: none;
+  }
+}
+
+/** Barra flotante de acciones móvil (selección en preparación). */
+@keyframes prep-floating-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.prep-floating-bar-in {
+  animation: prep-floating-bar-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prep-floating-bar-in {
+    animation: none;
+  }
+}
+
+/** Shimmer para botones de toggle (WhatsApp contacts). */
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/** Índice móvil de cuenta: panel que sube desde abajo. */
+@keyframes tocSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toc-slide-up {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/** Entrada de tarjetas de cuenta (highlight, network, team). */
+@keyframes cardFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.account-card-in {
+  animation: cardFadeIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-card-in {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/** Fondo atenuado coherente para `<dialog>` (p. ej. confirmar borrado de rol). */
+.roles-delete-dialog::backdrop {
+  background: var(--overlay);
+}
+
+/* —— Sistema UI: foco, skip, motion de chrome —— */
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: 0;
+  z-index: 200;
+  transform: translateY(-140%);
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 0.55rem 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  outline: none;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.skip-link:focus {
+  transform: translateY(0.75rem);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+@keyframes ui-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 1.25rem, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ui-overlay-in {
+  animation: ui-overlay-in var(--duration-base) var(--ease-out) both;
+}
+
+.ui-dialog-in {
+  animation: ui-dialog-in var(--duration-slow) var(--ease-out) both;
+}
+
+.ui-sheet-in {
+  animation: ui-sheet-in 320ms var(--ease-out) both;
+}
+
+.ui-page-in {
+  animation: ui-page-in 420ms var(--ease-out) both;
+}
+
+.tramite-form-field-fold,
+.tramite-form-option-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.tramite-form-field-fold {
+  width: 100%;
+  transition:
+    grid-template-rows var(--duration-base) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+}
+
+.tramite-form-option-fold {
+  transition:
+    grid-template-rows var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.tramite-form-field-fold.is-enter,
+.tramite-form-field-fold.is-exit,
+.tramite-form-option-fold.is-enter,
+.tramite-form-option-fold.is-exit {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tramite-form-field-fold.is-enter {
+  transform: translate3d(0, 8px, 0);
+}
+
+.tramite-form-field-fold.is-exit {
+  transform: translate3d(0, -6px, 0);
+}
+
+.tramite-form-option-fold.is-enter {
+  transform: translate3d(0, 4px, 0);
+}
+
+.tramite-form-option-fold.is-exit {
+  transform: translate3d(0, -4px, 0);
+}
+
+.tramite-form-field-fold-inner,
+.tramite-form-option-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 3px;
+  margin: -3px;
+}
+
+.tramite-form-field-fold:not(.is-enter):not(.is-exit) > .tramite-form-field-fold-inner,
+.tramite-form-option-fold:not(.is-enter):not(.is-exit) > .tramite-form-option-fold-inner {
+  overflow: visible;
+}
+
+.ui-index {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-overlay-in,
+  .ui-dialog-in,
+  .ui-sheet-in,
+  .ui-page-in {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .tramite-form-field-fold,
+  .tramite-form-option-fold {
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .tramite-form-field-fold:not(.is-exit):not(.is-enter),
+  .tramite-form-option-fold:not(.is-exit):not(.is-enter) {
+    opacity: 1 !important;
+    grid-template-rows: 1fr !important;
+  }
+}
+.difusion-link-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  animation: difusion-link-in 180ms var(--ease-out);
+  transition: grid-template-rows 180ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+
+.difusion-link-row-out {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes difusion-link-in {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .difusion-link-row { animation: none; transition: none; }
+}
+
+/* Keep fields scrollable by keyboard/touch without drawing native scrollbars. */
+input, textarea { scrollbar-width: none; -ms-overflow-style: none; }
+input::-webkit-scrollbar, textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Etiquetas de acciones compactas; no alteran el ancho ni capturan el puntero. */
+.action-tooltip { position: relative; overflow: visible; }
+.action-tooltip::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: none;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--foreground);
+  color: var(--card);
+  padding: 0.375rem 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  opacity: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .action-tooltip:hover::after { opacity: 1; }
+}
+.action-tooltip:focus-visible::after { opacity: 1; }
+
+/* Icon-only card actions need no gap for their visually hidden busy label. */
+.compact-pending .pending-label[aria-busy="true"] .pending-label-spinner {
+  margin-right: 0;
+}
+@container (min-width: 36rem) {
+  .compact-pending.action-tooltip::after {
+    display: none;
+  }
+  .compact-pending .pending-label[aria-busy="true"] .pending-label-spinner {
+    margin-right: 0.5rem;
+  }
+}

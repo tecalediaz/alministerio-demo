@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1440" width="1080" height="1440" role="img" aria-label="Deporte comunitario, imagen de ejemplo">
+<rect width="1080" height="1440" fill="#b9e3d0"/>
+<circle cx="900" cy="1060" r="520" fill="#176b50"/>
+<circle cx="170" cy="1270" r="210" fill="#176b50" opacity=".35"/>
+<rect width="1080" height="26" fill="#176b50"/>
+<text x="72" y="170" font-family="system-ui,sans-serif" font-size="34" letter-spacing="3" fill="#176b50">CONTENIDO DE EJEMPLO</text>
+<text x="72" y="330" font-family="system-ui,sans-serif" font-weight="700" font-size="84" fill="#176b50">Deporte comunitario</text>
+<text x="72" y="1370" font-family="system-ui,sans-serif" font-size="30" fill="#fff">Imagen ficticia para la demo</text>
+</svg>
