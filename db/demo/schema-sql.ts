@@ -111,6 +111,16 @@ CREATE TABLE "meta_pages" (
 	CONSTRAINT "meta_pages_ig_user_id_unique" UNIQUE("ig_user_id")
 );
 
+CREATE TABLE "password_reset_tokens" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"token_hash" text NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	"used_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "password_reset_tokens_token_hash_unique" UNIQUE("token_hash")
+);
+
 CREATE TABLE "site_area_content" (
 	"area_slug" text PRIMARY KEY NOT NULL,
 	"address" text DEFAULT '' NOT NULL,
@@ -295,6 +305,7 @@ ALTER TABLE "meta_messages" ADD CONSTRAINT "meta_messages_conversation_id_meta_c
 ALTER TABLE "meta_messages" ADD CONSTRAINT "meta_messages_sent_by_user_id_users_id_fk" FOREIGN KEY ("sent_by_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
 ALTER TABLE "meta_pages" ADD CONSTRAINT "meta_pages_account_id_social_account_docs_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."social_account_docs"("id") ON DELETE set null ON UPDATE no action;
 ALTER TABLE "meta_pages" ADD CONSTRAINT "meta_pages_connected_by_user_id_users_id_fk" FOREIGN KEY ("connected_by_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+ALTER TABLE "password_reset_tokens" ADD CONSTRAINT "password_reset_tokens_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "site_area_sedes" ADD CONSTRAINT "site_area_sedes_area_id_site_areas_id_fk" FOREIGN KEY ("area_id") REFERENCES "public"."site_areas"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "site_areas" ADD CONSTRAINT "site_areas_account_id_social_account_docs_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."social_account_docs"("id") ON DELETE set null ON UPDATE no action;
 ALTER TABLE "site_tramite_email_jobs" ADD CONSTRAINT "site_tramite_email_jobs_submission_id_site_tramite_submissions_id_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."site_tramite_submissions"("id") ON DELETE restrict ON UPDATE no action;
@@ -311,6 +322,7 @@ CREATE INDEX "message_cases_area_status_created_idx" ON "message_cases" USING bt
 CREATE INDEX "message_cases_assignee_status_idx" ON "message_cases" USING btree ("assigned_to_user_id","status");
 CREATE INDEX "message_cases_meta_conversation_idx" ON "message_cases" USING btree ("meta_conversation_id","created_at");
 CREATE INDEX "meta_messages_conversation_sent_idx" ON "meta_messages" USING btree ("conversation_id","sent_at");
+CREATE INDEX "password_reset_tokens_user_idx" ON "password_reset_tokens" USING btree ("user_id");
 CREATE INDEX "site_area_sedes_area_idx" ON "site_area_sedes" USING btree ("area_id","sort_order");
 CREATE INDEX "site_gestiones_published_idx" ON "site_gestiones" USING btree ("sort_order","published_at") WHERE "site_gestiones"."published" = true;
 CREATE INDEX "site_gestiones_area_published_idx" ON "site_gestiones" USING btree ("area_slug","sort_order","published_at") WHERE "site_gestiones"."published" = true AND "site_gestiones"."area_slug" IS NOT NULL;

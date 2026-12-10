@@ -25,7 +25,7 @@ type MenuPos = { top: number; left: number; width: number; maxHeight: number };
 const MENU_Z = 130;
 
 const triggerClass =
-  "flex w-full min-w-0 items-center justify-between gap-2 rounded-full border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-left text-sm text-[var(--foreground)] outline-none min-h-10 disabled:cursor-not-allowed disabled:opacity-60";
+  "flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-left text-sm text-[var(--foreground)] h-[var(--control-h)] disabled:cursor-not-allowed disabled:opacity-60";
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -352,14 +352,14 @@ export function DatePicker({
                 maxHeight: pos.maxHeight,
                 zIndex: MENU_Z,
               }}
-              className="overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-lg outline-none"
+              className="overflow-y-auto overscroll-contain rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 shadow-[var(--shadow-md)] outline-none"
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <button
                   type="button"
                   aria-label="Mes anterior"
                   onClick={() => setView((v) => shiftMonth(v.y, v.m, -1))}
-                  className="inline-flex size-8 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--muted-bg)] hover:text-[var(--foreground)]"
+                  className="inline-flex size-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--muted-bg)] hover:text-[var(--foreground)]"
                 >
                   <NavChevron dir="left" />
                 </button>
@@ -371,7 +371,7 @@ export function DatePicker({
                   type="button"
                   aria-label="Mes siguiente"
                   onClick={() => setView((v) => shiftMonth(v.y, v.m, 1))}
-                  className="inline-flex size-8 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--muted-bg)] hover:text-[var(--foreground)]"
+                  className="inline-flex size-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--muted-bg)] hover:text-[var(--foreground)]"
                 >
                   <NavChevron dir="right" />
                 </button>
@@ -405,7 +405,7 @@ export function DatePicker({
                         tabIndex={selected ? 0 : -1}
                         aria-current={isToday ? "date" : undefined}
                         onClick={() => commit(ymd(view.y, view.m, d))}
-                        className={`inline-flex size-9 items-center justify-center rounded-full text-sm tabular-nums ${
+                        className={`inline-flex size-9 items-center justify-center rounded-md text-sm tabular-nums ${
                           isToday
                             ? "bg-[var(--accent)] font-semibold text-[var(--accent-fg)]"
                             : selected
@@ -627,7 +627,7 @@ export function TimePicker({
                 maxHeight: pos.maxHeight,
                 zIndex: MENU_Z,
               }}
-              className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-lg outline-none"
+              className="flex flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-md)] outline-none"
             >
               <div className="grid min-h-0 flex-1 grid-cols-2">
                 <div

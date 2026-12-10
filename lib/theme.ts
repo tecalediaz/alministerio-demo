@@ -16,8 +16,8 @@ export function getSystemTheme(): ResolvedTheme {
   return "light";
 }
 
-const THEME_COLOR_LIGHT = "#e1e8f0";
-const THEME_COLOR_DARK = "#111113";
+const THEME_COLOR_LIGHT = "#ffffff";
+const THEME_COLOR_DARK = "#151920";
 
 function applyThemeColor(resolved: ResolvedTheme): void {
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -101,5 +101,5 @@ export function applySystemThemeAnimated(): void {
 export function themeInitScript(): string {
   const k = JSON.stringify(THEME_STORAGE_KEY);
   const mk = JSON.stringify(THEME_MIGRATION_KEY);
-  return `(function(){try{localStorage.removeItem(${k});localStorage.removeItem(${mk});var d=document.documentElement;var dark=matchMedia("(prefers-color-scheme: dark)").matches;if(dark)d.classList.add("dark");else d.classList.remove("dark");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",dark?"#111113":"#e1e8f0");}catch(e){}})();`;
+  return `(function(){try{localStorage.removeItem(${k});localStorage.removeItem(${mk});var d=document.documentElement;var dark=matchMedia("(prefers-color-scheme: dark)").matches;if(dark)d.classList.add("dark");else d.classList.remove("dark");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",dark?"#151920":"#ffffff");}catch(e){}})();`;
 }

@@ -2,9 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { badgeClass, sectionClass } from "@/lib/ui/styles";
+import { Select } from "@/components/select";
+import { SearchInput } from "@/components/ui/search-input";
 import { PendingUserRow } from "./pending-user-row";
+import { UserEditPanel } from "./user-edit-panel";
 import { UserRoleRow } from "./user-role-row";
 import type { AreaMembership } from "@/lib/auth/area-access";
 import type { AreaOption } from "@/lib/areas/catalog";
@@ -40,39 +43,16 @@ function sortPending(a: UsersPageUserDTO, b: UsersPageUserDTO): number {
   return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
 }
 
-function toDate(iso: string): Date {
-  return new Date(iso);
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
 }
 
-function TabButton({
-  selected,
-  count,
-  children,
-  onSelect,
-}: {
-  selected: boolean;
-  count: number;
-  children: string;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={selected}
-      onClick={onSelect}
-      className={`relative min-h-11 text-sm font-semibold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
-        selected
-          ? "text-[var(--foreground)]"
-          : "text-[var(--muted)] hover:text-[var(--foreground)]"
-      }`}
-    >
-      {children}
-      {count > 0 ? (
-        <span className={`ml-2.5 align-middle ${badgeClass}`}>{count}</span>
-      ) : null}
-    </button>
-  );
+function matchesQuery(user: UsersPageUserDTO, query: string): boolean {
+  if (!query) return true;
+  return normalize(`${user.email} ${user.displayName ?? ""}`).includes(query);
 }
 
 export function UsersAdminView({
@@ -90,8 +70,13 @@ export function UsersAdminView({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<UsersAdminTab>(initialTab);
+  /** Cuentas borradas o solicitudes rechazadas: se ocultan de las dos listas. */
   const [removedIds, setRemovedIds] = useState<Set<string>>(() => new Set());
-  const [openUserId, setOpenUserId] = useState<string | null>(null);
+  /** Solicitudes aprobadas: salen de Pendientes hasta que la recarga las trae como activas. */
+  const [approvedIds, setApprovedIds] = useState<Set<string>>(() => new Set());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
 
   const visible = useMemo(
     () => usersProp.filter((u) => !removedIds.has(u.id)),
@@ -101,21 +86,28 @@ export function UsersAdminView({
   const pendingUsers = useMemo(
     () =>
       visible
-        .filter((u) => u.registrationStatus === "pending")
+        .filter((u) => u.registrationStatus === "pending" && !approvedIds.has(u.id))
         .sort(sortPending),
-    [visible],
+    [visible, approvedIds],
   );
 
   const approvedUsers = useMemo(
-    () =>
-      visible
-        .filter((u) => u.registrationStatus !== "pending")
-        .sort(sortUsers),
+    () => visible.filter((u) => u.registrationStatus !== "pending").sort(sortUsers),
     [visible],
   );
 
+  const query = normalize(search.trim());
+  const filteredApproved = approvedUsers.filter(
+    (u) => matchesQuery(u, query) && (!roleFilter || u.appRole === roleFilter),
+  );
+  const filteredPending = pendingUsers.filter((u) => matchesQuery(u, query));
+  const filtering = Boolean(query) || (tab === "usuarios" && Boolean(roleFilter));
+
+  const editingUser = editingId ? approvedUsers.find((u) => u.id === editingId) ?? null : null;
+
   const hideUser = useCallback((userId: string) => {
     setRemovedIds((prev) => new Set(prev).add(userId));
+    setEditingId((current) => (current === userId ? null : current));
   }, []);
 
   const unhideUser = useCallback((userId: string) => {
@@ -124,99 +116,192 @@ export function UsersAdminView({
       next.delete(userId);
       return next;
     });
+    setApprovedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(userId);
+      return next;
+    });
+  }, []);
+
+  const markApproved = useCallback((userId: string) => {
+    setApprovedIds((prev) => new Set(prev).add(userId));
   }, []);
 
   const selectTab = (next: UsersAdminTab) => {
     setTab(next);
-    setOpenUserId(null);
+    setEditingId(null);
     const url = next === "pendientes" ? "/users?tab=pendientes" : "/users";
     router.replace(url, { scroll: false });
   };
 
+  const clearFilters = () => {
+    setSearch("");
+    setRoleFilter("");
+  };
+
+  const clearFiltersButton = (
+    <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+      Quitar filtros
+    </button>
+  );
+
   return (
     <>
-      <PageHeader title="Usuarios" />
+      <PageHeader
+        title="Usuarios"
+        description={
+          approvedUsers.length === 1 ? "1 usuario activo" : `${approvedUsers.length} usuarios activos`
+        }
+      />
 
-      <section className={`${sectionClass} mt-6`}>
-        <div
-          role="tablist"
-          aria-label="Listas de usuarios"
-          className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-[var(--border)]/60 px-4"
+      <div role="tablist" aria-label="Listas de usuarios" className="tabs mt-3">
+        <button
+          type="button"
+          role="tab"
+          id="users-tab-activos"
+          aria-controls="users-panel"
+          aria-selected={tab === "usuarios"}
+          className="tab"
+          onClick={() => selectTab("usuarios")}
         >
-            <TabButton
-              selected={tab === "usuarios"}
-              count={approvedUsers.length}
-              onSelect={() => selectTab("usuarios")}
-            >
-              Usuarios
-            </TabButton>
-            <TabButton
-              selected={tab === "pendientes"}
-              count={pendingUsers.length}
-              onSelect={() => selectTab("pendientes")}
-            >
-              Pendientes
-            </TabButton>
-        </div>
+          Activos
+          <span className="count">{approvedUsers.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="users-tab-pendientes"
+          aria-controls="users-panel"
+          aria-selected={tab === "pendientes"}
+          className="tab"
+          onClick={() => selectTab("pendientes")}
+        >
+          Pendientes
+          {pendingUsers.length > 0 ? (
+            <span className="count count-alert">{pendingUsers.length}</span>
+          ) : null}
+        </button>
+      </div>
 
+      <div className="toolbar mt-3">
+        <SearchInput
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Buscar por nombre o email"
+          className="w-full sm:w-72"
+        />
         {tab === "usuarios" ? (
-          <div role="tabpanel">
-            {approvedUsers.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[var(--muted)]">
-                No hay usuarios activos.
-              </p>
+          <Select
+            value={roleFilter}
+            onChange={setRoleFilter}
+            aria-label="Filtrar por rol"
+            className="w-full sm:w-56"
+            options={[
+              { value: "", label: "Todos los roles" },
+              ...roles.map((role) => ({ value: role.slug, label: role.name })),
+            ]}
+          />
+        ) : null}
+      </div>
+
+      <div
+        id="users-panel"
+        role="tabpanel"
+        aria-labelledby={tab === "usuarios" ? "users-tab-activos" : "users-tab-pendientes"}
+        className="mt-3"
+      >
+        {tab === "usuarios" ? (
+          filteredApproved.length === 0 ? (
+            <div className="card">
+              {filtering ? (
+                <EmptyState
+                  title="Ningún usuario coincide"
+                  description="Probá con otro nombre o email, o cambiá el rol elegido."
+                  action={clearFiltersButton}
+                />
+              ) : (
+                <EmptyState
+                  title="No hay usuarios activos"
+                  description="Las cuentas aparecen acá cuando aprobás una solicitud de registro."
+                />
+              )}
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table stack-sm sm:table-fixed">
+                <thead>
+                  <tr>
+                    <th scope="col" className="sm:w-[38%]">Usuario</th>
+                    <th scope="col">Rol</th>
+                    <th scope="col" className="sm:w-[26%]">Áreas</th>
+                    <th scope="col" className="max-md:hidden md:w-28">Alta</th>
+                    <th scope="col" className="sm:w-24">
+                      <span className="sr-only">Acciones</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredApproved.map((u) => (
+                    <UserRoleRow
+                      key={u.id}
+                      user={u}
+                      roles={roles}
+                      areas={areas}
+                      isSelf={u.id === currentUserId}
+                      onEdit={() => setEditingId(u.id)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : filteredPending.length === 0 ? (
+          <div className="card">
+            {filtering ? (
+              <EmptyState
+                title="Ninguna solicitud coincide"
+                description="Probá con otro nombre o email."
+                action={clearFiltersButton}
+              />
             ) : (
-              <ul className="divide-y divide-[var(--border)]/60">
-                {approvedUsers.map((u) => (
-                  <UserRoleRow
-                    key={u.id}
-                    userId={u.id}
-                    email={u.email}
-                    displayName={u.displayName}
-                    phone={u.phone}
-                    createdAt={toDate(u.createdAt)}
-                    appRole={u.appRole}
-                    roles={roles}
-                    areas={areas}
-                    areaMemberships={u.areaMemberships}
-                    currentUserId={currentUserId}
-                    expanded={openUserId === u.id}
-                    onToggle={() =>
-                      setOpenUserId((cur) => (cur === u.id ? null : u.id))
-                    }
-                    onOptimisticHide={hideUser}
-                  />
-                ))}
-              </ul>
+              <EmptyState
+                title="No hay solicitudes pendientes"
+                description="Cuando alguien se registre, vas a poder aprobar o rechazar su acceso desde acá."
+              />
             )}
           </div>
         ) : (
-          <div role="tabpanel">
-            {pendingUsers.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[var(--muted)]">
-                No hay solicitudes de registro por aceptar.
-              </p>
-            ) : (
-              <ul className="divide-y divide-[var(--border)]/60">
-                {pendingUsers.map((u) => (
-                  <PendingUserRow
-                    key={u.id}
-                    userId={u.id}
-                    email={u.email}
-                    displayName={u.displayName}
-                    phone={u.phone}
-                    createdAt={toDate(u.createdAt)}
-                    roles={roles}
-                    areas={areas}
-                    onOptimisticHide={hideUser}
-                    onOptimisticUnhide={unhideUser}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
+          <ul className="max-w-3xl space-y-3">
+            {filteredPending.map((u) => (
+              <PendingUserRow
+                key={u.id}
+                userId={u.id}
+                email={u.email}
+                displayName={u.displayName}
+                phone={u.phone}
+                createdAt={new Date(u.createdAt)}
+                roles={roles}
+                areas={areas}
+                onApproved={markApproved}
+                onOptimisticHide={hideUser}
+                onOptimisticUnhide={unhideUser}
+              />
+            ))}
+          </ul>
         )}
-      </section>
+      </div>
+
+      {editingUser ? (
+        <UserEditPanel
+          key={editingUser.id}
+          user={editingUser}
+          roles={roles}
+          areas={areas}
+          isSelf={editingUser.id === currentUserId}
+          onClose={() => setEditingId(null)}
+          onDeleted={hideUser}
+        />
+      ) : null}
     </>
   );
 }

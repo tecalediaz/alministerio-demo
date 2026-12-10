@@ -45,6 +45,16 @@ export function canMoveMessageStatus(current: MessageStatus, next: MessageStatus
   return false;
 }
 
+/**
+ * Estado del caso al guardar o borrar su respuesta. Un caso ya enviado sigue enviado:
+ * borrar o cambiar el texto no lo reabre ni vuelve a habilitar el envío (no se responde dos veces).
+ */
+export function nextStatusForReply(current: MessageStatus, replyText: string | null | undefined): MessageStatus {
+  if (current === "responded") return "responded";
+  if (replyText?.trim()) return "ready_to_reply";
+  return current === "sent_to_area" ? "sent_to_area" : "new";
+}
+
 export type ScreenshotExtraction = { message: string; username: string; platform: MessagePlatform | null };
 
 export function parseScreenshotExtraction(raw: string): ScreenshotExtraction | null {

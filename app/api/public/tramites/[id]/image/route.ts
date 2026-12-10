@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { siteTramites } from "@/db/schema";
 import { siteTramiteR2Key } from "@/lib/site-tramites";
-import { getObjectWebStreamR2, headObjectR2 } from "@/lib/r2";
+import { getObjectWithTypeR2 } from "@/lib/r2-object";
 import { getSession } from "@/lib/auth/session";
 import { canManageAreaTramites } from "@/lib/auth/area-access";
 import { loadAreaOptions } from "@/lib/areas/runtime";
@@ -44,17 +44,14 @@ export async function GET(
   }
 
   const key = siteTramiteR2Key(id, imageVersion);
-  const [head, stream] = await Promise.all([
-    headObjectR2(key),
-    getObjectWebStreamR2(key),
-  ]);
-  if (!stream) {
+  const object = await getObjectWithTypeR2(key);
+  if (!object) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  return new NextResponse(stream, {
+  return new NextResponse(object.stream, {
     headers: {
-      "Content-Type": head?.contentType || "image/webp",
+      "Content-Type": object.contentType || "image/webp",
       "Cache-Control": row.published && !row.archivedAt ? "public, max-age=3600, stale-while-revalidate=86400" : "private, no-store",
     },
   });

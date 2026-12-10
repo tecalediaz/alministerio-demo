@@ -1,42 +1,32 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 import type { SettingsActionState } from "@/app/actions/settings";
 import { updateDisplayNameAction } from "@/app/actions/settings";
 import { PendingLabel } from "@/components/button-spinner";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { useToast } from "@/components/ui/toast";
 import { formatDisplayNameInput } from "@/lib/display-name";
-import {
-  btnPrimary,
-  inputClass,
-  labelClass,
-  sectionTitleClass,
-} from "@/lib/ui/styles";
+import { SignOutEverywhereSection } from "@/components/sign-out-everywhere";
 
-function FormMessage({ state }: { state: SettingsActionState }) {
-  if (state.error) {
-    return (
-      <p className="rounded-md bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]">
-        {state.error}
-      </p>
-    );
-  }
-  if (state.ok && state.message) {
-    return (
-      <p className="rounded-md bg-[var(--success)]/12 px-3 py-2 text-sm text-[var(--success)]">
-        {state.message}
-      </p>
-    );
-  }
-  return null;
-}
-
-export function DisplayNameForm({
-  initialDisplayName,
+/** Diálogo de configuración: nombre visible editable y datos de la cuenta de solo lectura. */
+export function SettingsDialogContent({
+  email,
+  displayName: initialDisplayName,
+  phoneDisplay,
+  onClose,
 }: {
-  initialDisplayName: string;
+  email: string;
+  displayName: string;
+  phoneDisplay: string;
+  onClose: () => void;
 }) {
   const router = useRouter();
+  const toast = useToast();
+  const formId = useId();
+  const inputId = useId();
   const [state, action, pending] = useActionState(
     updateDisplayNameAction,
     {} as SettingsActionState,
@@ -44,81 +34,68 @@ export function DisplayNameForm({
   const [displayName, setDisplayName] = useState(() =>
     formatDisplayNameInput(initialDisplayName),
   );
+
   useEffect(() => {
-    if (state.ok) router.refresh();
-  }, [state.ok, router]);
+    if (!state.ok) return;
+    toast.success(state.message ?? "Nombre guardado");
+    router.refresh();
+  }, [state, toast, router]);
+
   useEffect(() => {
     setDisplayName(formatDisplayNameInput(initialDisplayName));
   }, [initialDisplayName]);
+
   return (
-    <form action={action} className="space-y-3">
-      <FormMessage state={state} />
-      <div>
-        <label htmlFor="settings-display-name" className={labelClass}>
-          Nombre visible
-        </label>
-        <div className="mt-1.5 flex max-w-md flex-col gap-2 sm:flex-row sm:items-center">
+    <Dialog
+      open
+      onClose={onClose}
+      title="Configuración"
+      busy={pending}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={pending} className="btn btn-secondary">
+            Cerrar
+          </button>
+          <button type="submit" form={formId} disabled={pending} className="btn btn-primary">
+            <PendingLabel pending={pending} idle="Guardar cambios" busyLabel="Guardando…" variant="primary" />
+          </button>
+        </>
+      }
+    >
+      <form id={formId} action={action}>
+        <Field
+          label="Nombre visible"
+          htmlFor={inputId}
+          help="Así te ven los demás en el panel."
+          error={state.error}
+        >
           <input
-            id="settings-display-name"
+            id={inputId}
             name="displayName"
             type="text"
             autoComplete="name"
             value={displayName}
             onChange={(e) => setDisplayName(formatDisplayNameInput(e.target.value))}
-            className={`min-w-0 flex-1 ${inputClass}`}
+            aria-invalid={state.error ? true : undefined}
+            className="input"
           />
-          <button
-            type="submit"
-            disabled={pending}
-            className={btnPrimary}
-          >
-            <PendingLabel pending={pending} idle="Guardar" busyLabel="Guardando…" variant="primary" />
-          </button>
+        </Field>
+      </form>
+
+      <dl className="mt-4 border-t border-[var(--border-soft)] text-sm">
+        <div className="grid gap-0.5 border-b border-[var(--border-soft)] py-2.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-3">
+          <dt className="text-[13px] text-[var(--muted)]">Email</dt>
+          <dd className="min-w-0 break-words">{email}</dd>
         </div>
-      </div>
-    </form>
-  );
-}
-
-export function EmailReadonly({ email }: { email: string }) {
-  return (
-    <div>
-      <label className={labelClass}>
-        Correo electrónico
-      </label>
-      <p className="mt-1 text-sm text-[var(--foreground)]">{email}</p>
-    </div>
-  );
-}
-
-export function PhoneReadonly({ display }: { display: string }) {
-  return (
-    <div>
-      <label className={labelClass}>
-        Celular
-      </label>
-      <p className="mt-1 text-sm text-[var(--foreground)]">{display}</p>
-    </div>
-  );
-}
-
-export function SettingsPanel({
-  email,
-  displayName,
-  phoneDisplay,
-}: {
-  email: string;
-  displayName: string;
-  phoneDisplay: string;
-}) {
-  return (
-    <section className="min-w-0 px-5 py-6 sm:px-6">
-      <h3 className={sectionTitleClass}>Perfil</h3>
-      <div className="mt-5 flex min-w-0 flex-col gap-5">
-        <DisplayNameForm initialDisplayName={displayName} />
-        <EmailReadonly email={email} />
-        <PhoneReadonly display={phoneDisplay} />
-      </div>
-    </section>
+        <div className="grid gap-0.5 border-b border-[var(--border-soft)] py-2.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-3">
+          <dt className="text-[13px] text-[var(--muted)]">Celular</dt>
+          <dd className="min-w-0 break-words">{phoneDisplay}</dd>
+        </div>
+      </dl>
+      <p className="field-help">
+        El email y el celular no se pueden cambiar desde acá. Pedile el cambio a un administrador.
+      </p>
+      <SignOutEverywhereSection />
+    </Dialog>
   );
 }

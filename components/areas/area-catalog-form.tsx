@@ -1,13 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteAreaCatalogAction, saveAreaCatalogAction } from "@/app/actions/areas-catalog";
 import { CardImagePicker } from "@/components/card-image-picker";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { PendingLabel } from "@/components/button-spinner";
+import { PendingLink } from "@/components/pending-link";
 import { Select } from "@/components/select";
+import { IconPlus } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast";
 import { usePreservedFormAction } from "@/components/use-preserved-form-action";
+import { useUnsavedGuard } from "@/components/use-unsaved-guard";
+import { useFormDirty } from "@/components/areas/use-form-dirty";
 import { SedeHoursField } from "@/components/areas/sede-hours-field";
 import { areaMapUrls, parseCoordinate } from "@/lib/area-map";
 import {
@@ -20,17 +25,6 @@ import {
   type SedeDraft,
   type SedeRecord,
 } from "@/lib/areas/catalog";
-import {
-  btnGhost,
-  btnPrimary,
-  cardClass,
-  formFullWidthClass,
-  formGridClass,
-  inputClass,
-  labelClass,
-  textareaClass,
-} from "@/lib/ui/styles";
-
 type AccountOption = { id: string; name: string };
 type SedeFormItem = SedeDraft & { key: string };
 
@@ -67,21 +61,21 @@ function SedeMapPreview({ latitude, longitude }: { latitude: string; longitude: 
       : null;
   const coordinateHint =
     !latitude.trim() && !longitude.trim()
-      ? "Completá latitud y longitud para previsualizar la ubicación."
+      ? "Completá latitud y longitud para ver la ubicación en el mapa."
       : !map
         ? "Esas coordenadas no se pueden ubicar. Usá decimal, por ejemplo -29.433, o grados, por ejemplo 29°25'58.9\"S."
         : null;
   if (map) {
     return (
-      <>
+      <div className="min-w-0">
         <iframe
           key={map.embed}
-          title="Previsualización de la sede del área"
+          title="Vista previa de la sede en el mapa"
           src={map.embed}
           loading="lazy"
-          className="h-64 w-full rounded-2xl border border-[var(--border)]"
+          className="h-56 w-full rounded-md border border-[var(--border)] sm:h-64"
         />
-        <p className="mt-2 text-xs text-[var(--muted)]">
+        <p className="mt-1 text-xs text-[var(--muted)]">
           ©{" "}
           <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
             OpenStreetMap
@@ -91,11 +85,11 @@ function SedeMapPreview({ latitude, longitude }: { latitude: string; longitude: 
             Abrir mapa
           </a>
         </p>
-      </>
+      </div>
     );
   }
   return (
-    <div className="flex min-h-48 items-center justify-center rounded-2xl border border-dashed border-[var(--border)] p-6 text-center text-sm text-[var(--muted)]">
+    <div className="flex min-h-28 items-center justify-center rounded-md border border-dashed border-[var(--border)] p-4 text-center text-[13px] text-[var(--muted)]">
       {coordinateHint}
     </div>
   );
@@ -115,10 +109,14 @@ export function AreaCatalogForm({
   storageReady: boolean;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const formId = useId();
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
+  const [removeSedeKey, setRemoveSedeKey] = useState<string | null>(null);
   const [name, setName] = useState(area?.name ?? suggestion?.name ?? "");
   const [kind, setKind] = useState(area?.kind ?? suggestion?.kind ?? "");
   const [need, setNeed] = useState(area?.need ?? suggestion?.need ?? "");
@@ -152,15 +150,25 @@ export function AreaCatalogForm({
 
   const [state, onSubmit, pending] = usePreservedFormAction(save, {} as AreaWriteState);
   const errors = state.ok === false ? state.errors : undefined;
+  const formError = state.ok === false ? state.error : null;
   const areaId = area?.id;
+  // Tras guardar llega el área actualizada (prop nueva): ahí se toma de nuevo el punto de partida.
+  const dirty = useFormDirty(formRef, area);
+  const { guard, dialog } = useUnsavedGuard(dirty && !state.ok);
 
   useEffect(() => {
+    if (state.ok === false) {
+      errorRef.current?.scrollIntoView({ block: "center" });
+      return;
+    }
     if (!state.ok) return;
+    toast.success("Área guardada");
     if (!areaId) {
       router.push(`/organizacion/${state.id}`);
     }
     router.refresh();
-  }, [state, areaId, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar el resultado del guardado
+  }, [state]);
 
   function updateSede(key: string, patch: Partial<SedeDraft>) {
     setSedeItems((current) =>
@@ -178,61 +186,52 @@ export function AreaCatalogForm({
         return;
       }
       setDeleteOpen(false);
+      toast.success("Área eliminada");
       router.push("/organizacion");
       router.refresh();
     });
   }
 
   const payload = sedeItems.map(({ key: _key, ...sede }) => sede);
+  const fieldError = (key: string, id?: string) =>
+    errors?.[key] ? <p id={id} role="alert" className="field-error">{errors[key]}</p> : null;
 
   return (
     <>
-      <form onSubmit={onSubmit} className={`${cardClass} mt-8 min-w-0`}>
-        {areaId ? <input type="hidden" name="areaId" value={areaId} /> : null}
-        <input type="hidden" name="suggestionSlug" value={area ? "" : (suggestion?.slug ?? "")} />
-        <input type="hidden" name="sedes" value={JSON.stringify(payload)} />
-        <fieldset disabled={pending} className="min-w-0 divide-y divide-[var(--border)]">
-          <section className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_14rem] 2xl:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
-            <div className="w-full max-w-[12rem] lg:order-2 lg:max-w-none">
-              <p className={labelClass}>Portada</p>
-              <div className="mt-2">
-                <CardImagePicker
-                  id={`${formId}-cover`}
-                  name="cover"
-                  imageUrl={area?.coverUrl}
-                  disabled={pending || !storageReady}
-                />
+      <div className="max-w-3xl space-y-4 pb-6">
+        <form ref={formRef} id={formId} onSubmit={onSubmit} className="min-w-0">
+          {areaId ? <input type="hidden" name="areaId" value={areaId} /> : null}
+          <input type="hidden" name="suggestionSlug" value={area ? "" : (suggestion?.slug ?? "")} />
+          <input type="hidden" name="sedes" value={JSON.stringify(payload)} />
+          <fieldset disabled={pending} className="min-w-0 space-y-4">
+            {formError ? (
+              <p ref={errorRef} role="alert" className="banner banner-danger">{formError}</p>
+            ) : null}
+
+            <section className="card">
+              <div className="card-head">
+                <h2 className="section-title">Datos del área</h2>
               </div>
-              {!storageReady ? (
-                <p className="mt-2 text-sm text-[var(--muted)]">
-                  Falta configurar el almacenamiento de imágenes. Podés guardar el texto; no se va a poder subir la portada.
-                </p>
-              ) : null}
-            </div>
-            <div className="@container min-w-0">
-              <div className={formGridClass}>
-                <div className={formFullWidthClass}>
-                  <label className={labelClass} htmlFor={`${formId}-name`}>Nombre</label>
+              <div className="card-body grid min-w-0 gap-3 sm:grid-cols-2">
+                <div className="col-span-full min-w-0">
+                  <label className="field-label" htmlFor={`${formId}-name`}>Nombre</label>
                   <input
                     id={`${formId}-name`}
                     name="name"
                     value={name}
                     maxLength={160}
                     onChange={(event) => setName(event.target.value)}
-                    className={`mt-2 ${inputClass}`}
+                    className="input"
                     aria-invalid={Boolean(errors?.name)}
                     aria-describedby={errors?.name ? `${formId}-name-error` : undefined}
                   />
-                  {errors?.name ? (
-                    <p id={`${formId}-name-error`} className="mt-2 text-sm text-[var(--destructive)]">{errors.name}</p>
-                  ) : null}
+                  {fieldError("name", `${formId}-name-error`)}
                 </div>
-                <div>
-                  <label className={labelClass} htmlFor={`${formId}-kind`} id={`${formId}-kind-label`}>Tipo</label>
+                <div className="min-w-0">
+                  <label className="field-label" htmlFor={`${formId}-kind`} id={`${formId}-kind-label`}>Tipo</label>
                   <Select
                     id={`${formId}-kind`}
                     name="kind"
-                    className="mt-2"
                     value={kind}
                     onChange={setKind}
                     aria-labelledby={`${formId}-kind-label`}
@@ -240,16 +239,13 @@ export function AreaCatalogForm({
                     placeholder="Elegí un tipo"
                     options={AREA_KINDS.map((item) => ({ value: item, label: item }))}
                   />
-                  {errors?.kind ? (
-                    <p className="mt-2 text-sm text-[var(--destructive)]">{errors.kind}</p>
-                  ) : null}
+                  {fieldError("kind")}
                 </div>
-                <div>
-                  <label className={labelClass} htmlFor={`${formId}-need`} id={`${formId}-need-label`}>Necesidad</label>
+                <div className="min-w-0">
+                  <label className="field-label" htmlFor={`${formId}-need`} id={`${formId}-need-label`}>Necesidad</label>
                   <Select
                     id={`${formId}-need`}
                     name="need"
-                    className="mt-2"
                     value={need}
                     onChange={setNeed}
                     aria-labelledby={`${formId}-need-label`}
@@ -257,16 +253,13 @@ export function AreaCatalogForm({
                     placeholder="Elegí una necesidad"
                     options={AREA_NEEDS.map((item) => ({ value: item, label: AREA_NEED_LABEL[item] }))}
                   />
-                  {errors?.need ? (
-                    <p className="mt-2 text-sm text-[var(--destructive)]">{errors.need}</p>
-                  ) : null}
+                  {fieldError("need")}
                 </div>
-                <div>
-                  <label className={labelClass} htmlFor={`${formId}-account`} id={`${formId}-account-label`}>Cuenta</label>
+                <div className="col-span-full min-w-0 sm:col-span-1">
+                  <label className="field-label" htmlFor={`${formId}-account`} id={`${formId}-account-label`}>Cuenta</label>
                   <Select
                     id={`${formId}-account`}
                     name="accountId"
-                    className="mt-2"
                     value={accountId}
                     onChange={setAccountId}
                     aria-labelledby={`${formId}-account-label`}
@@ -276,136 +269,210 @@ export function AreaCatalogForm({
                       ...accounts.map((item) => ({ value: item.id, label: item.name })),
                     ]}
                   />
-                  {errors?.accountId ? (
-                    <p className="mt-2 text-sm text-[var(--destructive)]">{errors.accountId}</p>
-                  ) : null}
+                  {fieldError("accountId")}
                 </div>
-                <div className={formFullWidthClass}>
-                  <label className={labelClass} htmlFor={`${formId}-summary`}>El área</label>
+                <div className="col-span-full min-w-0">
+                  <label className="field-label" htmlFor={`${formId}-summary`}>El área</label>
                   <textarea
                     id={`${formId}-summary`}
                     name="summary"
                     value={summary}
                     maxLength={2000}
                     onChange={(event) => setSummary(event.target.value)}
-                    className={`mt-2 ${textareaClass}`}
+                    className="textarea min-h-28"
                     aria-invalid={Boolean(errors?.summary)}
                     aria-describedby={errors?.summary ? `${formId}-summary-error` : undefined}
                   />
-                  {errors?.summary ? (
-                    <p id={`${formId}-summary-error`} className="mt-2 text-sm text-[var(--destructive)]">{errors.summary}</p>
-                  ) : null}
+                  {fieldError("summary", `${formId}-summary-error`)}
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <section className="space-y-5 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--foreground)]">Sedes</h2>
-              {sedeItems.length === 0 ? (
-                <button type="button" className={btnPrimary} onClick={() => setSedeItems((current) => (current.length ? current : [emptySede()]))}>
-                  Agregar sede
-                </button>
-              ) : null}
-            </div>
-            {errors?.sedes ? (
-              <p role="alert" className="text-sm text-[var(--destructive)]">{errors.sedes}</p>
-            ) : null}
-            {sedeItems.map((sede, index) => (
-              <div key={sede.key} className="rounded-2xl border border-[var(--border)] p-4 sm:p-5">
-                <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,.8fr)]">
-                  <div className="@container min-w-0">
-                    <div className={formGridClass}>
-                      <div>
-                        <label className={labelClass} htmlFor={`${formId}-sede-${index}-name`}>Nombre de la sede</label>
+            <section className="card">
+              <div className="card-head">
+                <h2 className="section-title">Portada</h2>
+              </div>
+              <div className="card-body">
+                <div className="w-full max-w-[11rem]">
+                  <CardImagePicker
+                    id={`${formId}-cover`}
+                    name="cover"
+                    imageUrl={area?.coverUrl}
+                    disabled={pending || !storageReady}
+                  />
+                </div>
+                {!storageReady ? (
+                  <p className="field-help">
+                    Falta configurar el almacenamiento de imágenes. Podés guardar el texto; no se va a poder subir la portada.
+                  </p>
+                ) : null}
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h2 className="section-title">Sede</h2>
+                {sedeItems.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn-danger-quiet btn-sm"
+                    onClick={() => setRemoveSedeKey(sedeItems[0].key)}
+                  >
+                    Quitar sede
+                  </button>
+                ) : null}
+              </div>
+              <div className="card-body space-y-4">
+                {errors?.sedes ? (
+                  <p role="alert" className="banner banner-danger">{errors.sedes}</p>
+                ) : null}
+                {sedeItems.length === 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="min-w-0 text-[13px] text-[var(--muted)]">
+                      El área no tiene sede. Agregala para mostrar la dirección, los horarios y el mapa.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setSedeItems((current) => (current.length ? current : [emptySede()]))}
+                    >
+                      <IconPlus />
+                      Agregar sede
+                    </button>
+                  </div>
+                ) : null}
+                {sedeItems.map((sede, index) => (
+                  <div key={sede.key} className="min-w-0 space-y-4">
+                    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <label className="field-label" htmlFor={`${formId}-sede-${index}-name`}>Nombre de la sede</label>
                         <input
                           id={`${formId}-sede-${index}-name`}
                           value={sede.name}
                           maxLength={120}
+                          disabled={pending}
                           onChange={(event) => updateSede(sede.key, { name: event.target.value })}
-                          className={`mt-2 ${inputClass}`}
+                          className="input"
                           aria-invalid={Boolean(errors?.[`sedes.${index}.name`])}
                         />
-                        {errors?.[`sedes.${index}.name`] ? (
-                          <p className="mt-2 text-sm text-[var(--destructive)]">{errors[`sedes.${index}.name`]}</p>
-                        ) : null}
+                        {fieldError(`sedes.${index}.name`)}
                       </div>
-                      <div className={formFullWidthClass}>
-                        <label className={labelClass} htmlFor={`${formId}-sede-${index}-address`}>Dirección</label>
+                      <div className="min-w-0">
+                        <label className="field-label" htmlFor={`${formId}-sede-${index}-address`}>Dirección</label>
                         <input
                           id={`${formId}-sede-${index}-address`}
                           value={sede.address}
                           maxLength={300}
+                          disabled={pending}
                           onChange={(event) => updateSede(sede.key, { address: event.target.value })}
-                          className={`mt-2 ${inputClass}`}
+                          className="input"
                           aria-invalid={Boolean(errors?.[`sedes.${index}.address`])}
                         />
-                        {errors?.[`sedes.${index}.address`] ? (
-                          <p className="mt-2 text-sm text-[var(--destructive)]">{errors[`sedes.${index}.address`]}</p>
-                        ) : null}
+                        {fieldError(`sedes.${index}.address`)}
                       </div>
+                    </div>
+
+                    <div className="border-t border-[var(--border-soft)] pt-3">
                       <SedeHoursField
                         id={`${formId}-sede-${index}-hours`}
                         initial={sede.hours}
                         disabled={pending}
                         error={errors?.[`sedes.${index}.hours`]}
                       />
-                      {(["latitude", "longitude"] as const).map((field) => (
-                        <div key={field}>
-                          <label className={labelClass} htmlFor={`${formId}-sede-${index}-${field}`}>
-                            {field === "latitude" ? "Latitud" : "Longitud"}
-                          </label>
-                          <input
-                            id={`${formId}-sede-${index}-${field}`}
-                            inputMode="decimal"
-                            value={sede[field]}
-                            onChange={(event) => updateSede(sede.key, { [field]: event.target.value })}
-                            className={`mt-2 ${inputClass}`}
-                            aria-invalid={Boolean(errors?.[`sedes.${index}.${field}`])}
-                          />
-                          {errors?.[`sedes.${index}.${field}`] ? (
-                            <p className="mt-2 text-sm text-[var(--destructive)]">{errors[`sedes.${index}.${field}`]}</p>
-                          ) : null}
-                        </div>
-                      ))}
+                    </div>
+
+                    <div className="space-y-3 border-t border-[var(--border-soft)] pt-3">
+                      <div>
+                        <h3 className="text-[13px] font-medium text-[var(--foreground)]">Ubicación en el mapa</h3>
+                        <p className="text-xs text-[var(--muted)]">Las coordenadas del lugar, en decimal o en grados.</p>
+                      </div>
+                      <div className="grid min-w-0 grid-cols-2 gap-3 sm:max-w-md">
+                        {(["latitude", "longitude"] as const).map((field) => (
+                          <div key={field} className="min-w-0">
+                            <label className="field-label" htmlFor={`${formId}-sede-${index}-${field}`}>
+                              {field === "latitude" ? "Latitud" : "Longitud"}
+                            </label>
+                            <input
+                              id={`${formId}-sede-${index}-${field}`}
+                              inputMode="decimal"
+                              value={sede[field]}
+                              disabled={pending}
+                              onChange={(event) => updateSede(sede.key, { [field]: event.target.value })}
+                              className="input"
+                              aria-invalid={Boolean(errors?.[`sedes.${index}.${field}`])}
+                            />
+                            {fieldError(`sedes.${index}.${field}`)}
+                          </div>
+                        ))}
+                      </div>
+                      <SedeMapPreview latitude={sede.latitude} longitude={sede.longitude} />
                     </div>
                   </div>
-                  <div className="min-w-0 self-start xl:sticky xl:top-4">
-                    <SedeMapPreview latitude={sede.latitude} longitude={sede.longitude} />
-                  </div>
-                </div>
-                <div className="mt-4 flex justify-end">
-                  <button
-                    type="button"
-                    className={btnGhost}
-                    onClick={() => setSedeItems((current) => current.filter((item) => item.key !== sede.key))}
-                  >
-                    Quitar sede
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
-          </section>
-        </fieldset>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] p-5 sm:px-6">
-          <div className="min-w-0 flex-1">
-            {state.ok === false && state.error ? (
-              <p role="alert" className="text-sm text-[var(--destructive)]">{state.error}</p>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            {areaId ? (
-              <button type="button" className={btnGhost} onClick={() => { setDeleteError(null); setDeleteOpen(true); }}>
+            </section>
+          </fieldset>
+        </form>
+
+        {areaId ? (
+          <section className="card">
+            <div className="card-head">
+              <h2 className="section-title">Eliminar</h2>
+            </div>
+            <div className="card-body flex flex-wrap items-center justify-between gap-2">
+              <p className="min-w-0 text-[13px] text-[var(--muted)]">
+                El área deja de aparecer en el catálogo del sitio. No se puede deshacer. Solo se elimina si no tiene
+                trámites, destacados, eventos en la Agenda ni solicitudes recibidas.
+              </p>
+              <button
+                type="button"
+                className="btn btn-danger-quiet"
+                disabled={pending}
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteOpen(true);
+                }}
+              >
                 Eliminar área
               </button>
-            ) : null}
-            <button type="submit" className={btnPrimary} disabled={pending}>
-              <PendingLabel pending={pending} idle="Guardar" busyLabel="Guardando…" />
-            </button>
-          </div>
+            </div>
+          </section>
+        ) : null}
+      </div>
+
+      <div className="savebar justify-start">
+        <div className="flex w-full max-w-3xl flex-wrap justify-end gap-2 max-sm:[&>*]:flex-1">
+          <PendingLink
+            href="/organizacion"
+            className="btn btn-ghost"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !dirty) return;
+              event.preventDefault();
+              guard(() => router.push("/organizacion"));
+            }}
+          >
+            Cancelar
+          </PendingLink>
+          <button type="submit" form={formId} className="btn btn-primary" disabled={pending}>
+            <PendingLabel pending={pending} idle="Guardar" busyLabel="Guardando…" />
+          </button>
         </div>
-      </form>
+      </div>
+
+      {dialog}
+      <ConfirmDeleteDialog
+        open={removeSedeKey !== null}
+        onClose={() => setRemoveSedeKey(null)}
+        onConfirm={() => {
+          setSedeItems((current) => current.filter((item) => item.key !== removeSedeKey));
+          setRemoveSedeKey(null);
+        }}
+        title="Quitar sede"
+        description="Se borran del formulario la dirección, los horarios y la ubicación. El cambio se aplica cuando guardás el área."
+        confirmButtonText="Quitar"
+        pendingButtonText="Quitando…"
+        titleId="confirm-remove-sede-title"
+      />
       <ConfirmDeleteDialog
         open={deleteOpen}
         onClose={() => { if (!deleting) setDeleteOpen(false); }}

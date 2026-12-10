@@ -1,4 +1,6 @@
 import type { SiteTramiteFormField } from "./site-tramites";
+import type { EmailContent } from "./email";
+import { buildEmail } from "./email-layout";
 
 export type SubmissionExportRow = {
   id: string;
@@ -74,28 +76,20 @@ export function nextEmailAttempt(attempts: number, transient: boolean, now = new
   return transient && delay !== undefined ? new Date(now.getTime() + delay * 60000) : null;
 }
 
-function escapeHtml(value: string) {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-}
-
-export function buildUltramailPayload(
+/** Aviso al área: sin respuestas de la persona, solo qué llegó y el enlace para verla en el panel. */
+export function buildSubmissionNoticeEmail(
   submission: { id: string; areaSlug: string; tramiteTitle: string; createdAt: Date },
-  recipient: string,
-  config: { templateId: string; senderId: string; appUrl: string; areaName?: string },
-) {
+  config: { appUrl: string; areaName?: string },
+): EmailContent {
   const origin = new URL(config.appUrl);
   if (!["http:", "https:"].includes(origin.protocol)) throw new Error("URL pública inválida.");
   const resultUrl = new URL(`/areas/${encodeURIComponent(submission.areaSlug)}/solicitudes/${encodeURIComponent(submission.id)}`, origin).toString();
-  return {
-    template_id: config.templateId,
-    sender_id: config.senderId,
-    to: recipient,
-    variables: {
-      tramite: escapeHtml(submission.tramiteTitle),
-      area: escapeHtml(config.areaName ?? submission.areaSlug),
-      fecha: escapeHtml(submission.createdAt.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })),
-      solicitud_id: escapeHtml(submission.id),
-      url_resultado: escapeHtml(resultUrl),
-    },
-  };
+  const area = config.areaName ?? submission.areaSlug;
+  const fecha = submission.createdAt.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" });
+  return buildEmail(`Nueva solicitud: ${submission.tramiteTitle}`.slice(0, 200), [
+    { kind: "p", text: `Llegó una solicitud de «${submission.tramiteTitle}» para ${area}, el ${fecha}.` },
+    { kind: "p", text: "Por privacidad, este correo no incluye las respuestas. Entrá al panel para verlas." },
+    { kind: "button", label: "Ver solicitud", url: resultUrl },
+    { kind: "note", text: "Recibís este aviso porque este correo figura como destinatario del trámite en AlMinisterio." },
+  ]);
 }

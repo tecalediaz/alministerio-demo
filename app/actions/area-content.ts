@@ -9,18 +9,22 @@ import { canManageAreaContent,canManageAreaSede } from "@/lib/auth/area-access";
 import { loadAreaOptions } from "@/lib/areas/runtime";
 import { emptyAreaContent, parseAreaContentForm,parseAreaProfilePatch, type AreaContent, type AreaContentState } from "@/lib/area-content";
 import { persistAreaContent,persistAreaSection } from "@/lib/area-content-store";
+import { paginaWebOpenTo } from "@/lib/pagina-web";
+
+/** Página Web (sede y preguntas frecuentes) es solo para Administración, también en el servidor. */
+function opensPaginaWeb(session:{roleSlug:string}|null):boolean{return Boolean(session&&paginaWebOpenTo(session.roleSlug));}
 
 export async function loadAreaContentForEditor(areaSlug:string,section:"sede"|"faqs"="faqs"):Promise<AreaContent>{
   const session=await getSession();
   const areas=await loadAreaOptions();
-  if(!(section==="sede"?canManageAreaSede(session,areaSlug,areas):canManageAreaContent(session,areaSlug,areas)))throw new Error("No tenés permiso para editar el contenido de esta área.");
+  if(!opensPaginaWeb(session)||!(section==="sede"?canManageAreaSede(session,areaSlug,areas):canManageAreaContent(session,areaSlug,areas)))throw new Error("No tenés permiso para editar el contenido de esta área.");
   const [row]=await getDb().select().from(siteAreaContent).where(eq(siteAreaContent.areaSlug,areaSlug)).limit(1);
   if(!row)return emptyAreaContent(areaSlug);
   return {areaSlug:row.areaSlug,address:section==="sede"?row.address:"",city:section==="sede"?row.city:"",hours:section==="sede"?row.hours:"",latitude:section==="sede"?row.latitude:null,longitude:section==="sede"?row.longitude:null,faqs:section==="faqs"?row.faqs:[],revision:row.revision};
 }
 export async function saveAreaContentAction(_previous:AreaContentState,data:FormData):Promise<AreaContentState>{
   const session=await getSession();const areaSlug=String(data.get("areaSlug")??"");
-  if(!session||!canManageAreaSede(session,areaSlug,await loadAreaOptions()))return {ok:false,error:"No tenés permiso para editar el contenido de esta área."};
+  if(!session||!opensPaginaWeb(session)||!canManageAreaSede(session,areaSlug,await loadAreaOptions()))return {ok:false,error:"No tenés permiso para editar el contenido de esta área."};
   const parsed=parseAreaContentForm(data);if(!parsed.ok)return {ok:false,error:parsed.error,errors:parsed.errors};
   try{
     const result=await persistAreaContent(session,parsed.content,parsed.expectedRevision);
@@ -38,7 +42,7 @@ async function saveSection(section:'sede'|'faqs',data:FormData):Promise<AreaCont
  const session=await getSession();const parsed=parseAreaProfilePatch(data,section);
  if(!parsed.ok)return {ok:false,error:parsed.error,errors:parsed.errors};
  const areas=await loadAreaOptions();
- if(!session||!(section==="sede"?canManageAreaSede(session,parsed.areaSlug,areas):canManageAreaContent(session,parsed.areaSlug,areas)))return {ok:false,error:'No tenés permiso para editar esta área.'};
+ if(!session||!opensPaginaWeb(session)||!(section==="sede"?canManageAreaSede(session,parsed.areaSlug,areas):canManageAreaContent(session,parsed.areaSlug,areas)))return {ok:false,error:'No tenés permiso para editar esta área.'};
  try{
  const result=await persistAreaSection(session,parsed.areaSlug,parsed.expectedRevision,parsed.patch);
  if(result.status==='forbidden')return {ok:false,error:'Tu permiso cambió. Volvé a iniciar sesión. Tus datos siguen en el formulario.'};

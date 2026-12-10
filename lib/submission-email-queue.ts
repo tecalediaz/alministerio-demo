@@ -2,15 +2,15 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { siteTramiteEmailJobs, siteTramiteSubmissions } from "@/db/schema";
-import { nextEmailAttempt } from "@/lib/submission-tools";
+import { buildSubmissionNoticeEmail, nextEmailAttempt } from "@/lib/submission-tools";
 import { loadAreaOptions } from "@/lib/areas/runtime";
-import { EmailDeliveryError, getUltramailConfig, sendUltramailNotice } from "@/lib/ultramail";
+import { EmailDeliveryError, getEmailConfig, sendEmail } from "@/lib/email";
 
 export async function processSubmissionEmails() {
-  const config = getUltramailConfig();
+  const config = getEmailConfig();
   const db = getDb();
   // Expired leases are ambiguous: preserve the record and require an explicit retry.
-  await db.execute(sql`UPDATE site_tramite_email_jobs SET status = 'failed', last_error = 'El proceso de envío se interrumpió. Revisá Ultramail antes de reenviar.', locked_at = NULL, updated_at = now() WHERE status = 'processing' AND locked_at < now() - interval '5 minutes'`);
+  await db.execute(sql`UPDATE site_tramite_email_jobs SET status = 'failed', last_error = 'El proceso de envío se interrumpió. Revisá en Resend si el correo salió antes de reenviar.', locked_at = NULL, updated_at = now() WHERE status = 'processing' AND locked_at < now() - interval '5 minutes'`);
   let sent = 0, failed = 0, retried = 0;
   for (let n = 0; n < 5; n++) {
     const result = await db.execute(sql`WITH candidate AS (
@@ -25,7 +25,9 @@ export async function processSubmissionEmails() {
     let delivered;
     try {
       const areas = await loadAreaOptions();
-      delivered = await sendUltramailNotice({ recipient: job.recipient, submission, areaName: areas.find((area) => area.slug === submission.areaSlug)?.name }, config);
+      const content = buildSubmissionNoticeEmail(submission, { appUrl: config.appUrl, areaName: areas.find((area) => area.slug === submission.areaSlug)?.name });
+      // La misma clave en cada reintento: si Resend ya lo envió, no manda otro.
+      delivered = await sendEmail({ ...content, to: job.recipient }, config, { idempotencyKey: `submission-notice/${job.id}` });
     } catch (error) {
       const next = nextEmailAttempt(job.attempts, error instanceof EmailDeliveryError && error.transient);
       await db.update(siteTramiteEmailJobs).set({ status: next ? "pending" : "failed", nextAttemptAt: next ?? new Date(), lockedAt: null, lastError: error instanceof Error ? error.message.slice(0, 1000) : "Error de envío.", updatedAt: new Date() }).where(and(eq(siteTramiteEmailJobs.id, job.id), eq(siteTramiteEmailJobs.status, "processing"), eq(siteTramiteEmailJobs.attempts, job.attempts)));

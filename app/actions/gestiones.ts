@@ -15,6 +15,7 @@ import { getSession } from "@/lib/auth/session";
 import {
   GESTION_IMAGE_MAX_BYTES,
   GESTION_IMAGE_MAX_EDGE,
+  GESTION_SUMMARY_MAX,
   GESTION_TITLE_MAX,
   isAllowedGestionImageType,
   siteGestionImagePublicUrl,
@@ -45,7 +46,8 @@ const textSchema = z.object({
   summary: z
     .string()
     .trim()
-    .min(3, "La descripción necesita al menos 3 caracteres"),
+    .min(3, "La descripción necesita al menos 3 caracteres")
+    .max(GESTION_SUMMARY_MAX, `La descripción puede tener hasta ${GESTION_SUMMARY_MAX} caracteres.`),
 });
 
 
@@ -54,6 +56,7 @@ import { canManageGestionScope, canChangeGestionScope } from "@/lib/gestiones-ac
 import { loadAreaOptions } from "@/lib/areas/runtime";
 import { runGestionImageWrite } from "@/lib/gestiones-image-write";
 import { buildGestionMutationQuery, buildGestionOrderQuery, executeGestionQuery } from "@/lib/gestiones-store";
+import { paginaWebOpenTo } from "@/lib/pagina-web";
 async function originForImageUrl(): Promise<string | undefined> {
   const env = (
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -126,7 +129,8 @@ async function prepareGestionImage(
   }
 }
 
-async function sessionForWrites(){ return getSession(); }
+/** Página Web es solo para Administración, también en el servidor. */
+async function sessionForWrites(){ const session=await getSession(); return session&&paginaWebOpenTo(session.roleSlug)?session:null; }
 function readContent(data:FormData){
   const parsed=textSchema.safeParse({title:data.get("title"),summary:data.get("summary")});
   if(!parsed.success)throw new Error(parsed.error.issues[0]?.message??"Revisá el contenido.");
@@ -149,6 +153,7 @@ async function cleanGestionImage(key:string|null){
 }
 export async function listGestionesForAdmin(areaSlug?:string|null):Promise<SiteGestionDTO[]>{
   const session=await getSession();if(!session)redirect("/login");
+  if(!paginaWebOpenTo(session.roleSlug))throw new Error("No tenés permiso para consultar estos destacados.");
   if(areaSlug===undefined?!canAccessGestiones(session):!canManageGestionScope(session,areaSlug,await loadAreaOptions()))throw new Error("No tenés permiso para consultar estos destacados.");
   const rows=await getDb().select().from(siteGestiones)
     .where(areaSlug===undefined?undefined:areaSlug===null?isNull(siteGestiones.areaSlug):eq(siteGestiones.areaSlug,areaSlug))
@@ -160,6 +165,8 @@ export async function createGestionAction(_prev:GestionActionState,data:FormData
   let content:ReturnType<typeof readContent>;
   try{content=readContent(data)}catch(error){return {ok:false,error:error instanceof Error?error.message:"Revisá los campos."}};
   if(!canManageGestionScope(session,content.areaSlug,await loadAreaOptions()))return denied();
+  // "Guardar como borrador" manda published=0; el botón principal publica.
+  const published=String(data.get("published")??"1")!=="0";
   if(!r2Configured())return {ok:false,error:"Falta configurar el almacenamiento de imágenes (R2)."};
   const image=await readImageFromForm(data,"image");if(!image)return {ok:false,error:"Subí una imagen."};
   let prepared:{buffer:Buffer;mimeType:string};
@@ -169,9 +176,9 @@ export async function createGestionAction(_prev:GestionActionState,data:FormData
   try{
     const saved=await runGestionImageWrite({previousKey:null,nextKey:key,
       upload:()=>putObjectR2(key,prepared.buffer,prepared.mimeType),
-      persist:async()=> (await executeGestionQuery(buildGestionMutationQuery(session,{op:"create",id,content:{...content,imageKey:key,imageUrl}}))).length===1,
+      persist:async()=> (await executeGestionQuery(buildGestionMutationQuery(session,{op:"create",id,content:{...content,imageKey:key,imageUrl},published}))).length===1,
       remove:deleteObjectR2,report:error=>console.error("Gestion storage cleanup failed",error)});
-    if(!saved)return {ok:false,error:"Tu permiso cambió. No se publicó el destacado; tus datos siguen en el formulario."};
+    if(!saved)return {ok:false,error:published?"Tu permiso cambió. No se publicó el destacado; tus datos siguen en el formulario.":"Tu permiso cambió. No se guardó el borrador; tus datos siguen en el formulario."};
     refreshGestiones(content.areaSlug);return {ok:true};
   }catch(error){console.error("Gestion creation failed",error);return {ok:false,error:"No pudimos subir o guardar el destacado. Tus datos y archivo siguen en el formulario."}};
 }

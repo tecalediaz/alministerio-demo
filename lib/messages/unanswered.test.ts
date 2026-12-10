@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { areaUnansweredCounts, messageAreaPills, messageHasNoReply } from "./unanswered";
+import { areaPendingCounts, messageAreaPills, messageHasNoReply } from "./unanswered";
 
 test("sin respuesta es reply_text vacío y no el filtro de estado pendiente", () => {
   assert.equal(messageHasNoReply(null), true);
@@ -10,24 +10,26 @@ test("sin respuesta es reply_text vacío y no el filtro de estado pendiente", ()
   assert.equal(messageHasNoReply("Podés inscribirte en la sede."), false);
 });
 
-test("cuenta por área las consultas sin respuesta y deja en cero las que ya tienen texto", () => {
-  const { byAccount, total } = areaUnansweredCounts(
+test("cuenta por área las pendientes: sin respuesta y listas sin enviar; las enviadas no", () => {
+  const { byAccount, total } = areaPendingCounts(
     [{ id: "desarrollo" }, { id: "deportes" }, { id: "salud" }],
     [
-      { accountId: "desarrollo", replyText: null },
-      { accountId: "desarrollo", replyText: "" },
-      { accountId: "desarrollo", replyText: "  " },
-      { accountId: "desarrollo", replyText: "Respuesta lista" },
-      { accountId: "deportes", replyText: "Ya respondimos" },
-      { accountId: "salud", replyText: null },
-      { accountId: "cuenta-ajena", replyText: null },
+      { accountId: "desarrollo", status: "new", replyText: null },
+      { accountId: "desarrollo", status: "new", replyText: "" },
+      { accountId: "desarrollo", status: "sent_to_area", replyText: "  " },
+      { accountId: "desarrollo", status: "ready_to_reply", replyText: "Respuesta lista" },
+      { accountId: "desarrollo", status: "responded", replyText: "Enviada" },
+      { accountId: "deportes", status: "responded", replyText: "Ya respondimos" },
+      { accountId: "deportes", status: "responded", replyText: null },
+      { accountId: "salud", status: "new", replyText: null },
+      { accountId: "cuenta-ajena", status: "new", replyText: null },
     ],
   );
-  assert.equal(byAccount.get("desarrollo"), 3);
+  assert.equal(byAccount.get("desarrollo"), 4);
   assert.equal(byAccount.get("deportes"), 0);
   assert.equal(byAccount.get("salud"), 1);
   assert.equal(byAccount.has("cuenta-ajena"), false);
-  assert.equal(total, 4);
+  assert.equal(total, 5);
 });
 
 test("las áreas con burbuja quedan después de Todas las áreas, en su orden relativo", () => {
@@ -52,7 +54,7 @@ test("las áreas con burbuja quedan después de Todas las áreas, en su orden re
   ]);
   const pills = messageAreaPills(accounts, counts, 5);
   assert.deepEqual(
-    pills.map((pill) => `${pill.name}:${pill.unanswered}`),
+    pills.map((pill) => `${pill.name}:${pill.pending}`),
     [
       "Todas las áreas:5",
       "Desarrollo:1",
@@ -76,6 +78,6 @@ test("un conteo ausente no adelanta el área y Todas las áreas sigue primera au
   ];
   const pills = messageAreaPills(accounts, new Map([["c", 2]]), 0);
   assert.deepEqual(pills.map((pill) => pill.name), ["Todas las áreas", "Inclusion", "Adultos Mayores", "Desarrollo"]);
-  assert.equal(pills[0]?.unanswered, 0);
-  assert.equal(pills[2]?.unanswered, 0);
+  assert.equal(pills[0]?.pending, 0);
+  assert.equal(pills[2]?.pending, 0);
 });

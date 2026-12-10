@@ -2,35 +2,44 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { deleteMessageAction, editMessageAction, prepareInlineMessageReplyAction, saveInlineMessageReplyAction, storeInlineMessageReplyAction } from "@/app/actions/messages";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { listOlderSentMessagesAction, markMessagesSentAction, messagesFingerprintAction } from "@/app/actions/messages";
 import { PendingLabel } from "@/components/button-spinner";
-import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { DatePicker } from "@/components/datetime-pickers";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { messageLoadDetails } from "@/lib/messages/load-details";
-import { areaUnansweredCounts, messageHasNoReply } from "@/lib/messages/unanswered";
-import { buildAreaWhatsappText, resolveWhatsappDraft, type MessagePlatform } from "@/lib/messages/workflow";
-import { badgeClass, btnGhost, btnPrimary, btnSecondary, cardClass, inputClass, labelClass, textareaClass } from "@/lib/ui/styles";
+import { IconCalendar, IconChevronDown, IconChevronRight, IconPlus, IconSettings, IconUser, IconX } from "@/components/ui/icons";
+import { SearchInput } from "@/components/ui/search-input";
+import { useToast } from "@/components/ui/toast";
+import type { BoardRow, MessageUser } from "@/lib/messages/board-row";
+import {
+  areaCopySelection,
+  DEFAULT_BOARD_FILTERS,
+  messageCaseState,
+  parseBoardFilters,
+  RECENT_SENT_DAYS,
+  rowMatchesBoardFilters,
+  type BoardFilters,
+  type BoardView,
+} from "@/lib/messages/case-state";
+import { areaPendingCounts } from "@/lib/messages/unanswered";
+import { buildAreaWhatsappText, type MessagePlatform } from "@/lib/messages/workflow";
 import { InlineMessageForm, platformLabels, type MessageAccount } from "./inline-message-form";
+import { MessageAreaList, MessageAreaSelect } from "./message-area-filter";
+import { MessageCard } from "./message-card";
 import { MessageCopyButton } from "./message-copy-button";
-import { MessageScreenshotDialog } from "./message-screenshot-dialog";
-import { MessageExportButton } from "./message-export-button";
-import { MessageErrorDialog } from "./message-error-dialog";
-import { MessageLoadDialog } from "./message-load-dialog";
-import { MessageAreaFilter } from "./message-area-filter";
-import { MetaReplyControls, type MetaCaseInfo } from "./meta-reply-controls";
-import { MetaThreadDialog } from "./meta-thread-dialog";
 
-export type BoardRow = {
-  id: string; caseNumber: number; accountId: string; platform: string; socialUsername: string;
-  originalMessage: string; whatsappText: string | null; replyText: string | null; createdAt: string;
-  createdByName: string | null; createdByEmail: string | null; hasScreenshot: boolean;
-  /** Los casos de Meta traen su conversación; los cargados a mano, `null`. */
-  status: string; meta: MetaCaseInfo | null;
-};
+export type { BoardRow } from "@/lib/messages/board-row";
 
-/** Cada cuánto se actualiza sola la bandeja mientras la pestaña está a la vista. */
+/** Cada cuánto se pregunta si hay algo nuevo mientras la pestaña está a la vista. */
 const AUTO_REFRESH_MS = 120_000;
+const FILTERS_KEY = "mensajes:filtros:v1";
+
+const VIEW_TABS: { view: BoardView; label: string }[] = [
+  { view: "pending", label: "Pendientes" },
+  { view: "sent", label: "Enviadas" },
+  { view: "all", label: "Todas" },
+];
 
 /**
  * Un diálogo abierto o un botón esperando al servidor (envío, guardado): no se actualiza en el medio.
@@ -42,191 +51,72 @@ function boardBusy() {
 }
 
 function searchable(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
+  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("es");
 }
 
-function SearchField({ query, onChange }: { query: string; onChange: (value: string) => void }) {
-  return <label className="block"><span className="sr-only">Buscar mensajes</span><input type="search" className={inputClass} value={query} onChange={(event) => onChange(event.target.value)} placeholder="Buscar mensajes…" aria-label="Buscar mensajes" /></label>;
+function byNewest(a: BoardRow, b: BoardRow) {
+  return b.createdAt.localeCompare(a.createdAt) || b.caseNumber - a.caseNumber;
 }
 
-function EditIcon() {
-  return <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 5 3 3M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z" /></svg>;
+function pendingSummary(unanswered: number, ready: number) {
+  const total = unanswered + ready;
+  if (total === 0) return "Sin consultas pendientes";
+  const parts = [];
+  if (unanswered) parts.push(unanswered === 1 ? "1 sin respuesta" : `${unanswered} sin respuesta`);
+  if (ready) parts.push(ready === 1 ? "1 lista sin enviar" : `${ready} listas sin enviar`);
+  return `${total === 1 ? "1 pendiente" : `${total} pendientes`}: ${parts.join(", ")}`;
 }
 
-function DeleteButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
-  return <button type="button" className={`${btnGhost} !size-9 !p-0 text-[var(--destructive)]`} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
-    <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg>
-  </button>;
-}
+type HistoryState = { key: string; last: number | null; done: boolean };
 
-function MessageCard({ row, account, openInitially, canDelete }: { row: BoardRow; account: MessageAccount; openInitially: boolean; canDelete: boolean }) {
+export function MessagesBoard({ accounts, rows, people, currentUserId, fingerprint, openMessageId, canDelete = false, canConnectMeta = false }: {
+  accounts: MessageAccount[];
+  rows: BoardRow[];
+  people: MessageUser[];
+  currentUserId: string;
+  fingerprint: string;
+  openMessageId?: string;
+  canDelete?: boolean;
+  canConnectMeta?: boolean;
+}) {
   const router = useRouter();
-  const [editingMessage, setEditingMessage] = useState(openInitially && !row.meta);
-  const [editingReply, setEditingReply] = useState(false);
-  const [platform, setPlatform] = useState(row.platform);
-  const [username, setUsername] = useState(row.socialUsername);
-  const [message, setMessage] = useState(row.originalMessage);
-  const [reply, setReply] = useState(row.replyText ?? "");
-  const [storedReply, setStoredReply] = useState(row.replyText);
-  const [showScreenshot, setShowScreenshot] = useState(false);
-  const [showLoad, setShowLoad] = useState(false);
-  const [showThread, setShowThread] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [noticeTitle, setNoticeTitle] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<"message" | "reply" | null>(null);
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-  const [replyPhase, setReplyPhase] = useState<null | "ai" | "save">(null);
-  const confirmedReply = useRef<string | null | undefined>(undefined);
-
-  useEffect(() => {
-    if (!editingMessage) { setPlatform(row.platform); setUsername(row.socialUsername); setMessage(row.originalMessage); }
-  }, [editingMessage, row.platform, row.socialUsername, row.originalMessage]);
-  useEffect(() => {
-    const serverReply = row.replyText?.trim() ? row.replyText : null;
-    if (confirmedReply.current !== undefined) {
-      if (serverReply !== confirmedReply.current) return;
-      confirmedReply.current = undefined;
-    }
-    setStoredReply(row.replyText);
-  }, [row.replyText]);
-  useEffect(() => { if (!editingReply) setReply(storedReply ?? ""); }, [editingReply, storedReply]);
-
-  function run(key: string, action: () => Promise<{ ok: true; replyText?: string | null; spellingNotice?: string } | { error: string }>, success: () => void) {
-    setBusyAction(key);
-    startTransition(async () => {
-      try {
-        const result = await action();
-        if ("error" in result) { setDeleteTarget(null); setNoticeTitle(""); setNotice(result.error); return; }
-        if ("replyText" in result) {
-          const savedReply = result.replyText?.trim() ? result.replyText : null;
-          confirmedReply.current = savedReply;
-          setStoredReply(savedReply);
-          setReply(savedReply ?? "");
-        }
-        if (result.spellingNotice) { setNoticeTitle("La respuesta se guardó"); setNotice(result.spellingNotice); }
-        else { setNoticeTitle(""); setNotice(""); }
-        success(); router.refresh();
-      } catch {
-        setDeleteTarget(null); setNoticeTitle(""); setNotice("No pudimos completar la acción. Tus datos se conservaron; intentá nuevamente.");
-      } finally { setBusyAction(null); }
-    });
-  }
-
-  async function saveReply() {
-    const draft = reply;
-    if (!draft.trim() || replyPhase) return;
-    setReplyPhase("ai");
-    try {
-      const prepared = await prepareInlineMessageReplyAction({ id: row.id, replyText: draft });
-      if ("error" in prepared) { setNoticeTitle(""); setNotice(prepared.error); return; }
-      setReplyPhase("save");
-      const saved = await storeInlineMessageReplyAction({ id: row.id, replyText: prepared.replyText });
-      if ("error" in saved) { setNoticeTitle(""); setNotice(saved.error); return; }
-      const savedReply = saved.replyText?.trim() ? saved.replyText : null;
-      confirmedReply.current = savedReply;
-      setStoredReply(savedReply);
-      setReply(savedReply ?? "");
-      if (prepared.spellingNotice) { setNoticeTitle("La respuesta se guardó"); setNotice(prepared.spellingNotice); }
-      else { setNoticeTitle(""); setNotice(""); }
-      setEditingReply(false);
-      router.refresh();
-    } catch {
-      setNoticeTitle(""); setNotice("No pudimos completar la acción. Tus datos se conservaron; intentá nuevamente.");
-    } finally { setReplyPhase(null); }
-  }
-
-  const singleWhatsapp = resolveWhatsappDraft(row.whatsappText, buildAreaWhatsappText(account.name, [{ number: row.caseNumber, message: row.originalMessage }]));
-  const unchangedMessage = platform === row.platform && username.trim() === row.socialUsername && message.trim() === row.originalMessage;
-  const visibleReply = storedReply?.trim() ? storedReply : "";
-
-  return <article id={`mensaje-${row.id}`} className="scroll-mt-6 border-t border-[var(--border)] px-4 py-3 sm:px-5">
-    <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-    <div className="min-w-0">
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-        <button type="button" className="relative inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 border-0 bg-transparent p-0 text-left text-xs font-normal text-[var(--muted)]" aria-haspopup="dialog" aria-expanded={showLoad} onClick={() => setShowLoad(true)}>
-          <span className="font-semibold text-[var(--accent)]">M-{row.caseNumber}</span>
-          {row.meta && <span className={badgeClass}>Llegó por {row.meta.platform === "INSTAGRAM" ? "Instagram" : "Facebook"}</span>}
-          <span className="min-w-0 break-words">{platformLabels[row.platform as MessagePlatform] ?? row.platform} · {row.socialUsername}</span>
-          <span className="sr-only">Ver quién la cargó, la fecha y la hora.</span>
-        </button>
-        {row.hasScreenshot && <button type="button" className="text-[var(--accent)] underline" onClick={() => setShowScreenshot(true)}>Ver captura</button>}
-        {row.meta && <button type="button" className="text-[var(--accent)] underline" aria-haspopup="dialog" onClick={() => setShowThread(true)}>Ver conversación</button>}
-      </div>
-      {!editingMessage && <div className="flex shrink-0 gap-1">
-        {!row.meta && <button type="button" className={`${btnGhost} !size-9 !p-0 text-[var(--muted)]`} aria-label={`Editar consulta M-${row.caseNumber}`} title="Editar consulta" onClick={() => setEditingMessage(true)}>
-          <EditIcon />
-        </button>}
-        <MessageCopyButton text={singleWhatsapp} label={`Copiar consulta M-${row.caseNumber}`} iconOnly />
-        {canDelete && !row.meta && <DeleteButton label={`Eliminar consulta M-${row.caseNumber}`} disabled={pending} onClick={() => setDeleteTarget("message")} />}
-      </div>}
-    </div>
-
-    {editingMessage ? <div className="mt-3 grid min-w-0 gap-3 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
-      <fieldset><legend className="text-xs font-medium">Red social</legend><div className="mt-2 flex flex-wrap gap-2">{account.platforms.map((value) =>
-        <button key={value} type="button" aria-pressed={platform === value} onClick={() => setPlatform(value)} className={`${platform === value ? btnPrimary : btnSecondary} border border-[var(--border)]`}>{platformLabels[value]}</button>)}</div></fieldset>
-      <label className={labelClass}>Usuario o nombre visible<input className={`${inputClass} mt-1`} value={username} onChange={(event) => setUsername(event.target.value)} maxLength={200} /></label>
-      <label className={labelClass}>Consulta<textarea autoFocus className={`${textareaClass} mt-1 min-h-28`} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={10000} /></label>
-      <div className="flex flex-wrap justify-end gap-2"><button type="button" className={btnSecondary} onClick={() => { setEditingMessage(false); setNotice(""); setNoticeTitle(""); }}>Cancelar</button>
-        <button type="button" className={btnPrimary} disabled={pending || !platform || !username.trim() || !message.trim() || unchangedMessage}
-          onClick={() => run("message", () => editMessageAction({ id: row.id, accountId: account.id, platform, socialUsername: username, originalMessage: message }), () => setEditingMessage(false))}>
-          <PendingLabel pending={pending && busyAction === "message"} idle="Guardar edición" busyLabel="Guardando…" /></button></div>
-    </div> : row.meta ? <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{row.originalMessage}</p>
-      : <button type="button" className="mt-2 block w-full text-left text-sm leading-relaxed hover:text-[var(--accent)]"
-      aria-label={`Editar mensaje M-${row.caseNumber}`} onClick={() => setEditingMessage(true)}><span className="whitespace-pre-wrap break-words">{row.originalMessage}</span></button>}
-
-    {showScreenshot && row.hasScreenshot && <MessageScreenshotDialog id={row.id} caseNumber={row.caseNumber} onClose={() => setShowScreenshot(false)} onError={(error) => { setShowScreenshot(false); setNoticeTitle(""); setNotice(error); }} />}
-    {showThread && row.meta && <MetaThreadDialog conversationId={row.meta.conversationId} caseNumber={row.caseNumber} personName={row.socialUsername} canDelete={canDelete} onClose={() => setShowThread(false)} />}
-    {showLoad && <MessageLoadDialog caseNumber={row.caseNumber} details={messageLoadDetails({ createdAt: row.createdAt, createdByName: row.createdByName, createdByEmail: row.createdByEmail, socialUsername: row.socialUsername, arrivedVia: row.meta?.platform ?? null })} onClose={() => setShowLoad(false)} />}
-
-    </div>
-
-    <div className="min-w-0 border-t border-[var(--border)] pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-      {!visibleReply && !editingReply ? <div className="flex justify-end"><button type="button" className={btnSecondary} onClick={() => setEditingReply(true)}>Añadir respuesta</button></div> : visibleReply && !editingReply ? <div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-base font-semibold text-[var(--foreground)]">Respuesta</p>
-          <div className="flex shrink-0 gap-1">
-            <button type="button" className={`${btnGhost} !size-9 !p-0 text-[var(--muted)]`} aria-label={`Editar respuesta M-${row.caseNumber}`} title="Editar respuesta" onClick={() => setEditingReply(true)}><EditIcon /></button>
-            <MessageCopyButton text={visibleReply} label={`Copiar respuesta M-${row.caseNumber}`} iconOnly />
-            {canDelete && <DeleteButton label={`Eliminar respuesta M-${row.caseNumber}`} disabled={pending} onClick={() => setDeleteTarget("reply")} />}
-          </div>
-        </div>
-        <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{visibleReply}</p>
-      </div> : <div className="space-y-2">
-        <label className={labelClass}>Respuesta<textarea className={`${textareaClass} mt-1 min-h-24`} value={reply} onChange={(event) => setReply(event.target.value)} maxLength={10000} placeholder="Escribí la respuesta acá…" /></label>
-        <div className="flex flex-wrap justify-end gap-2">{editingReply && <button type="button" className={btnSecondary} disabled={replyPhase !== null} onClick={() => setEditingReply(false)}>Cancelar</button>}
-          <button type="button" className={btnPrimary} disabled={replyPhase !== null || pending || !reply.trim() || reply.trim() === visibleReply.trim()}
-            onClick={() => { void saveReply(); }}>
-            <PendingLabel pending={replyPhase !== null} idle="Guardar respuesta" busyLabel={replyPhase === "save" ? "Guardando..." : "Workeando..."} /></button></div>
-      </div>}
-      {row.meta && !editingReply && <MetaReplyControls caseId={row.id} meta={row.meta} status={row.status} replyText={visibleReply || null} />}
-    </div>
-    </div>
-    {canDelete && <ConfirmDeleteDialog
-      open={deleteTarget !== null}
-      portalContainerId="dashboard-main"
-      overlayClassName="absolute inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4 backdrop-blur-[8px]"
-      title={deleteTarget === "message" ? `Eliminar consulta M-${row.caseNumber}` : `Eliminar respuesta M-${row.caseNumber}`}
-      titleId={`eliminar-mensaje-${row.id}`}
-      description={deleteTarget === "message" ? "Se eliminarán la consulta, su respuesta y su captura. Esta acción no se puede deshacer." : "Se eliminará solo la respuesta. La consulta se conservará."}
-      pending={pending && busyAction === "delete"}
-      error={deleteTarget ? notice : null}
-      onClose={() => { if (!pending) { setDeleteTarget(null); setNotice(""); setNoticeTitle(""); } }}
-      onConfirm={() => run("delete", () => deleteTarget === "message" ? deleteMessageAction(row.id) : saveInlineMessageReplyAction({ id: row.id, replyText: "" }), () => { setDeleteTarget(null); setEditingReply(false); })}
-    />}
-    {notice && !deleteTarget && <MessageErrorDialog error={notice} title={noticeTitle || undefined} onClose={() => { setNotice(""); setNoticeTitle(""); }} />}
-  </article>;
-}
-
-export function MessagesBoard({ accounts, rows, openMessageId, canDelete = false, canConnectMeta = false }: { accounts: MessageAccount[]; rows: BoardRow[]; openMessageId?: string; canDelete?: boolean; canConnectMeta?: boolean }) {
-  const router = useRouter();
+  const toast = useToast();
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const [openAccountId, setOpenAccountId] = useState<string | null>(null);
+  const [filters, setFilters] = useState<BoardFilters>(DEFAULT_BOARD_FILTERS);
+  const [showDates, setShowDates] = useState(false);
+  const [addingAccountId, setAddingAccountId] = useState<string | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [highlightedId, setHighlightedId] = useState<string | null>(openMessageId ?? null);
+  const [olderRows, setOlderRows] = useState<BoardRow[]>([]);
+  const [history, setHistory] = useState<HistoryState>({ key: "", last: null, done: false });
+  const [historyError, setHistoryError] = useState("");
+  const [loadingHistory, startHistory] = useTransition();
+  const [deriving, startDeriving] = useTransition();
   const scrolledToId = useRef<string | null>(null);
+  const fingerprintRef = useRef(fingerprint);
+  useEffect(() => { fingerprintRef.current = fingerprint; }, [fingerprint]);
+
+  // La última elección de filtros queda guardada en este navegador. Un caso pedido con `?abrir=` se muestra aunque no sea pendiente.
+  useEffect(() => {
+    let stored = DEFAULT_BOARD_FILTERS;
+    try { stored = parseBoardFilters(window.localStorage.getItem(FILTERS_KEY)); } catch { /* sin almacenamiento: queda el valor por defecto */ }
+    const opened = openMessageId ? rows.find((row) => row.id === openMessageId) : undefined;
+    if (opened && !rowMatchesBoardFilters(opened, stored, currentUserId)) stored = { ...DEFAULT_BOARD_FILTERS, view: "all" };
+    setFilters(stored);
+    if (stored.from || stored.to) setShowDates(true);
+    // Solo al montar: después manda lo que elija la persona.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const updateFilters = useCallback((patch: Partial<BoardFilters>) => {
+    setFilters((current) => {
+      const next = { ...current, ...patch };
+      try { window.localStorage.setItem(FILTERS_KEY, JSON.stringify(next)); } catch { /* sin almacenamiento: no se recuerda */ }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (openMessageId) document.getElementById(`mensaje-${openMessageId}`)?.scrollIntoView({ block: "center" });
@@ -238,14 +128,23 @@ export function MessagesBoard({ accounts, rows, openMessageId, canDelete = false
     if (!card) return;
     card.scrollIntoView({ block: "center", behavior: "smooth" });
     scrolledToId.current = highlightedId;
-  }, [highlightedId, rows]);
+  }, [highlightedId, rows, filters]);
   // Lo nuevo de Instagram y Facebook aparece sin recargar: al volver a la pestaña y cada 2 minutos mientras se ve.
+  // Primero se pregunta algo liviano (la huella de la bandeja); solo si cambió se recarga la página.
   useEffect(() => {
     let timer: number | undefined;
-    const refresh = () => { if (!boardBusy()) router.refresh(); };
-    const start = () => { window.clearInterval(timer); timer = window.setInterval(refresh, AUTO_REFRESH_MS); };
+    let checking = false;
+    const check = async () => {
+      if (checking || boardBusy()) return;
+      checking = true;
+      try {
+        const result = await messagesFingerprintAction();
+        if ("fingerprint" in result && result.fingerprint !== fingerprintRef.current && !boardBusy()) router.refresh();
+      } catch { /* sin conexión: se vuelve a intentar en la próxima vuelta */ } finally { checking = false; }
+    };
+    const start = () => { window.clearInterval(timer); timer = window.setInterval(() => { void check(); }, AUTO_REFRESH_MS); };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") { refresh(); start(); }
+      if (document.visibilityState === "visible") { void check(); start(); }
       else window.clearInterval(timer);
     };
     if (document.visibilityState === "visible") start();
@@ -253,41 +152,204 @@ export function MessagesBoard({ accounts, rows, openMessageId, canDelete = false
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisibility); };
   }, [router]);
 
+  // Lo del servidor manda; las enviadas anteriores pedidas aparte se suman sin repetir.
+  const allRows = useMemo(() => {
+    const ids = new Set(rows.map((row) => row.id));
+    const merged = [...rows, ...olderRows.filter((row) => !ids.has(row.id))];
+    return olderRows.length ? merged.sort(byNewest) : merged;
+  }, [rows, olderRows]);
+
   const byAccount = useMemo(() => {
     const grouped = new Map<string, BoardRow[]>();
     for (const account of accounts) grouped.set(account.id, []);
-    for (const row of rows) grouped.get(row.accountId)?.push(row);
+    for (const row of allRows) grouped.get(row.accountId)?.push(row);
     return grouped;
-  }, [accounts, rows]);
-  const unansweredCounts = useMemo(() => areaUnansweredCounts(accounts, rows), [accounts, rows]);
+  }, [accounts, allRows]);
+  const pendingCounts = useMemo(() => areaPendingCounts(accounts, rows), [accounts, rows]);
+  const stateTotals = useMemo(() => {
+    let unanswered = 0;
+    let ready = 0;
+    for (const row of rows) {
+      const state = messageCaseState(row);
+      if (state === "unanswered") unanswered += 1;
+      else if (state === "ready") ready += 1;
+    }
+    return { unanswered, ready };
+  }, [rows]);
   const needle = searchable(deferredQuery.trim());
   const visible = accounts.filter((account) => !selectedAccountId || account.id === selectedAccountId).map((account) => {
     const all = byAccount.get(account.id) ?? [];
-    const matched = !needle || searchable(account.name).includes(needle) ? all : all.filter((row) => searchable(`M-${row.caseNumber} ${row.originalMessage} ${row.socialUsername} ${row.createdByName ?? ""} ${row.createdByEmail ?? ""} ${row.replyText ?? ""} ${platformLabels[row.platform as MessagePlatform] ?? row.platform}`).includes(needle));
+    const inView = all.filter((row) => rowMatchesBoardFilters(row, filters, currentUserId));
+    const matched = !needle || searchable(account.name).includes(needle) ? inView : inView.filter((row) => searchable(`M-${row.caseNumber} ${row.originalMessage} ${row.socialUsername} ${row.createdByName ?? ""} ${row.createdByEmail ?? ""} ${row.replyText ?? ""} ${platformLabels[row.platform as MessagePlatform] ?? row.platform}`).includes(needle));
     return { account, all, matched };
   }).filter(({ account, matched }) => !needle || matched.length > 0 || searchable(account.name).includes(needle));
+  const shownCount = visible.reduce((sum, { matched }) => sum + matched.length, 0);
+  const filtered = filters.view !== "pending" || filters.mine || Boolean(filters.from || filters.to);
 
-  return <div className="space-y-5">
-    <PageHeader title="Mensajes" middle={<SearchField query={query} onChange={setQuery} />} actions={<>{canConnectMeta && <Link href="/mensajes/conexion" className={btnSecondary}>Conexión con Meta</Link>}<MessageExportButton /></>} />
-    <div className="lg:hidden"><SearchField query={query} onChange={setQuery} /></div>
-    <MessageAreaFilter accounts={accounts} unansweredByAccount={unansweredCounts.byAccount} totalUnanswered={unansweredCounts.total} selected={selectedAccountId} onSelect={setSelectedAccountId} />
-    {visible.length ? <div className="space-y-4">{visible.map(({ account, all, matched }) => {
-      const open = openAccountId === account.id;
-      const unanswered = all.filter((row) => messageHasNoReply(row.replyText));
-      const areaText = buildAreaWhatsappText(account.name, unanswered.map((row) => ({ number: row.caseNumber, message: row.originalMessage })));
-      return <section key={account.id} className={`${cardClass} overflow-hidden`} aria-label={account.name}>
-        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5"><h2 className="min-w-0 text-lg font-semibold">{account.name}</h2>
-          <button type="button" aria-label={`Agregar mensaje en ${account.name}`} aria-expanded={open} onClick={() => setOpenAccountId(open ? null : account.id)}
-            className={`${btnPrimary} !size-12 !p-0 lg:!h-10 lg:!w-auto lg:!px-4`} title="Agregar mensaje"><svg className={`size-7 lg:hidden transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-45" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg><span className="hidden lg:inline">{open ? "Cerrar" : "Agregar"}</span></button></div>
-        <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} aria-hidden={!open} inert={!open}>
-          <div className="min-h-0 overflow-hidden px-4 sm:px-5"><div className="pb-4"><InlineMessageForm account={account} onCancel={() => setOpenAccountId(null)} onCreated={(id) => { setOpenAccountId(null); setQuery(""); setHighlightedId(id); router.refresh(); }} /></div></div>
+  function setAreaOpen(accountId: string, open: boolean) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (open) next.delete(accountId); else next.add(accountId);
+      return next;
+    });
+  }
+
+  function derive(account: MessageAccount, ids: string[]) {
+    startDeriving(async () => {
+      try {
+        const result = await markMessagesSentAction(ids, account.slug);
+        if ("error" in result) toast.error(`Se copiaron, pero no se marcaron como derivadas: ${result.error}`);
+        else toast.success(ids.length === 1 ? "1 consulta marcada como derivada" : `${ids.length} consultas marcadas como derivadas`);
+      } catch {
+        toast.error("Se copiaron, pero no se marcaron como derivadas. Revisá tu conexión.");
+      }
+    });
+  }
+
+  const historyKey = JSON.stringify([selectedAccountId, deferredQuery.trim(), filters.from, filters.to]);
+  const currentHistory = history.key === historyKey ? history : { key: historyKey, last: null, done: false };
+
+  function loadOlder() {
+    setHistoryError("");
+    const base = currentHistory;
+    startHistory(async () => {
+      try {
+        const result = await listOlderSentMessagesAction({
+          accountId: selectedAccountId,
+          query: deferredQuery.trim(),
+          from: filters.from || undefined,
+          to: filters.to || undefined,
+          beforeCaseNumber: base.last,
+        });
+        if ("error" in result) { setHistoryError(result.error); return; }
+        setOlderRows((current) => {
+          const known = new Set(current.map((row) => row.id));
+          return [...current, ...result.rows.filter((row) => !known.has(row.id))];
+        });
+        const last = result.rows.at(-1)?.caseNumber ?? base.last;
+        setHistory({ key: base.key, last, done: !result.hasMore });
+        if (!result.rows.length) toast.success(deferredQuery.trim() ? "No hay enviadas anteriores con esa búsqueda" : "No hay más enviadas anteriores");
+      } catch {
+        setHistoryError("No pudimos traer las enviadas anteriores. Revisá tu conexión.");
+      }
+    });
+  }
+
+  const addingAccount = addingAccountId ? accounts.find((account) => account.id === addingAccountId) : undefined;
+  const filterProps = { accounts, pendingByAccount: pendingCounts.byAccount, totalPending: pendingCounts.total, selected: selectedAccountId, onSelect: setSelectedAccountId };
+  const datesActive = Boolean(filters.from || filters.to);
+
+  return <div className="space-y-3 sm:space-y-4">
+    <PageHeader
+      title="Mensajes"
+      description={pendingSummary(stateTotals.unanswered, stateTotals.ready)}
+      actions={canConnectMeta ? <Link href="/mensajes/conexion" className="btn btn-secondary"><IconSettings /><span className="label-long">Conexión con Meta</span><span className="label-short">Meta</span></Link> : undefined}
+    />
+
+    <div className="lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <aside className="hidden lg:sticky lg:top-3 lg:block lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+        <MessageAreaList {...filterProps} />
+      </aside>
+
+      <div className="min-w-0 space-y-3">
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] lg:grid-cols-1">
+          <SearchInput value={query} onValueChange={setQuery} placeholder="Buscar por número, consulta, usuario o respuesta" aria-label="Buscar mensajes" />
+          <MessageAreaSelect {...filterProps} className="lg:hidden" />
         </div>
-        {matched.length ? matched.map((row) => <MessageCard key={row.id} row={row} account={account} openInitially={row.id === openMessageId} canDelete={canDelete} />)
-          : <p className="px-4 pb-4 text-sm text-[var(--muted)] sm:px-5">{all.length === 0 ? "Todavía no hay mensajes en esta área." : "No hay mensajes que coincidan con la búsqueda."}</p>}
-        {unanswered.length > 0 && <div className="flex justify-end border-t border-[var(--border)] px-4 py-3 sm:px-5">
-          <MessageCopyButton text={areaText} label="Copiar consultas" successLabel="Consultas copiadas" /></div>}
-      </section>;
-    })}</div> : <div className={`${cardClass} p-6 text-center text-sm text-[var(--muted)]`}>No hay mensajes que coincidan con la búsqueda.</div>}
 
+        <div className="space-y-2">
+          <div className="flex items-end gap-2">
+            <div className="tabs min-w-0 flex-1" role="group" aria-label="Qué consultas ver">
+              {VIEW_TABS.map(({ view, label }) => <button key={view} type="button" aria-pressed={filters.view === view}
+                className={`tab ${filters.view === view ? "is-active" : ""}`} onClick={() => updateFilters({ view })}>
+                {label}
+                {view === "pending" && pendingCounts.total > 0 && <span className="count count-alert tabular-nums">{pendingCounts.total}</span>}
+              </button>)}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5 pb-1">
+              <button type="button" aria-pressed={filters.mine} title="Solo los casos asignados a vos" onClick={() => updateFilters({ mine: !filters.mine })}
+                className={`btn btn-secondary btn-sm ${filters.mine ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent-text)]" : ""}`}>
+                <IconUser /><span className="max-sm:sr-only">Mías</span>
+              </button>
+              <button type="button" aria-pressed={showDates || datesActive} aria-controls="mensajes-fechas" onClick={() => setShowDates((open) => !open)}
+                className={`btn btn-secondary btn-sm ${datesActive ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent-text)]" : ""}`}>
+                <IconCalendar /><span className="max-sm:sr-only">Fechas</span>
+              </button>
+            </div>
+          </div>
+          {(showDates || datesActive) && <div id="mensajes-fechas" className="flex flex-wrap items-center gap-2">
+            <span className="text-[13px] text-[var(--muted)]">Llegaron</span>
+            <div className="w-[9.5rem]"><DatePicker compact value={filters.from} onChange={(from: string) => updateFilters(filters.to && from > filters.to ? { from, to: from } : { from })} placeholder="Desde" aria-label="Desde" /></div>
+            <div className="w-[9.5rem]"><DatePicker compact value={filters.to} onChange={(to: string) => updateFilters(filters.from && to < filters.from ? { to, from: to } : { to })} placeholder="Hasta" aria-label="Hasta" /></div>
+            {datesActive && <button type="button" className="btn btn-ghost btn-sm" onClick={() => updateFilters({ from: "", to: "" })}><IconX /><span className="max-sm:sr-only">Quitar fechas</span></button>}
+          </div>}
+        </div>
+
+        {visible.length && (shownCount > 0 || !filtered || needle) ? visible.map(({ account, all, matched }) => {
+          const open = !collapsed.has(account.id);
+          const pending = pendingCounts.byAccount.get(account.id) ?? 0;
+          const { fresh, derived } = areaCopySelection(all);
+          const copyRows = fresh.length ? fresh : derived;
+          const areaText = buildAreaWhatsappText(account.name, copyRows.map((row) => ({ number: row.caseNumber, message: row.originalMessage })));
+          const bodyId = `area-${account.id}`;
+          const emptyText = all.length === 0 ? "Todavía no hay mensajes en esta área. Usá \"Agregar\" para cargar el primero."
+            : needle ? "No hay mensajes que coincidan con la búsqueda."
+            : filters.view === "pending" && !filters.mine && !datesActive ? "Sin pendientes en esta área."
+            : "No hay mensajes con estos filtros.";
+          return <section key={account.id} className="card overflow-hidden" aria-label={account.name}>
+            <div className={`flex items-center gap-1.5 py-1.5 pl-1.5 pr-2 sm:pr-3 ${open ? "border-b border-[var(--border-soft)]" : ""}`}>
+              <h2 className="min-w-0 flex-1"><button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setAreaOpen(account.id, !open)}
+                className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left hover:bg-[var(--muted-bg)]">
+                <span className="shrink-0 text-[var(--muted)]">{open ? <IconChevronDown /> : <IconChevronRight />}</span>
+                <span className="section-title min-w-0 truncate">{account.name}</span>
+                <span className={`count shrink-0 tabular-nums ${pending > 0 ? "count-alert" : ""}`} title={pending === 1 ? "1 consulta pendiente" : `${pending} consultas pendientes`}>{pending}</span>
+              </button></h2>
+              {fresh.length > 0
+                ? <MessageCopyButton text={areaText} label="Copiar pendientes" successLabel="Copiadas" small compact disabled={deriving}
+                  onCopied={() => derive(account, fresh.map((row) => row.id))} />
+                : derived.length > 0 && <MessageCopyButton text={areaText} label="Copiar derivadas" successLabel="Copiadas" small compact />}
+              <button type="button" className="btn btn-secondary btn-sm shrink-0" aria-label={`Agregar mensaje en ${account.name}`} onClick={() => setAddingAccountId(account.id)}><IconPlus /><span className="max-sm:sr-only">Agregar</span></button>
+            </div>
+            <div id={bodyId} hidden={!open} className="divide-y divide-[var(--border-soft)]">
+              {matched.length ? matched.map((row) => <MessageCard key={row.id} row={row} account={account} openInitially={row.id === openMessageId} canDelete={canDelete} people={people} currentUserId={currentUserId} />)
+                : <p className="px-3 py-3 text-[13px] text-[var(--muted)] sm:px-4">{emptyText}</p>}
+            </div>
+          </section>;
+        }) : <div className="card">
+          {needle ? <EmptyState
+            title="No hay mensajes que coincidan con la búsqueda"
+            description={filters.view === "pending" ? "Buscaste solo entre las pendientes. Probá en Todas o con el número del caso (M-31)." : "Probá con el número del caso (M-31), el usuario o una palabra de la consulta."}
+            action={filters.view === "pending"
+              ? <button type="button" className="btn btn-secondary" onClick={() => updateFilters({ view: "all" })}>Buscar en todas</button>
+              : <button type="button" className="btn btn-secondary" onClick={() => setQuery("")}>Limpiar búsqueda</button>}
+          /> : <EmptyState
+            title={filters.view === "pending" && !filters.mine && !datesActive ? "No hay consultas pendientes" : "No hay mensajes con estos filtros"}
+            description={filters.mine ? "Mías muestra solo los casos asignados a vos." : "Cambiá la vista o las fechas para ver otros mensajes."}
+            action={<button type="button" className="btn btn-secondary" onClick={() => updateFilters(DEFAULT_BOARD_FILTERS)}>Ver pendientes de todos</button>}
+          />}
+        </div>}
+
+        {filters.view !== "pending" && <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] text-[var(--muted)]">
+          <p className="min-w-0">{currentHistory.done
+            ? (deferredQuery.trim() ? "No hay más enviadas anteriores con esa búsqueda." : "Ya están todas las enviadas anteriores.")
+            : `Las enviadas se muestran desde hace ${RECENT_SENT_DAYS} días.`}</p>
+          {!currentHistory.done && <button type="button" className="btn btn-secondary btn-sm" disabled={loadingHistory} onClick={loadOlder}>
+            <PendingLabel pending={loadingHistory} idle={deferredQuery.trim() ? "Buscar en anteriores" : "Ver anteriores"} busyLabel="Buscando…" variant="muted" />
+          </button>}
+          {historyError && <p role="alert" className="field-error w-full">{historyError}</p>}
+        </div>}
+      </div>
+    </div>
+
+    {addingAccount && <InlineMessageForm
+      key={addingAccount.id}
+      account={addingAccount}
+      onCancel={() => setAddingAccountId(null)}
+      onCreated={(id) => {
+        // La acción revalida /mensajes: el caso nuevo llega sin otra recarga.
+        setAddingAccountId(null); setQuery(""); setAreaOpen(addingAccount.id, true); setHighlightedId(id);
+        if (filters.mine || filters.view === "sent") updateFilters({ view: "pending", mine: false });
+      }}
+    />}
   </div>;
 }

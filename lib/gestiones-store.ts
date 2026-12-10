@@ -1,7 +1,7 @@
 import { neon } from "@/db/postgres";
 type Actor={sub:string;accessVersion:number};
 export type GestionContent={areaSlug:string|null;title:string;summary:string;imageAlt:string;href:string|null;imageUrl?:string;imageKey?:string};
-export type GestionMutation={op:"create"|"update";id:string;content:GestionContent;previousImageKey?:string|null}|{op:"delete";id:string}|{op:"publish";id:string;published:boolean};
+export type GestionMutation={op:"create";id:string;content:GestionContent;published?:boolean}|{op:"update";id:string;content:GestionContent;previousImageKey?:string|null}|{op:"delete";id:string}|{op:"publish";id:string;published:boolean};
 function permission(scope:string){return `(u.app_role IN ('admin','redes_sistemas') OR (u.app_role='area' AND ${scope} IS NOT NULL AND EXISTS(SELECT 1 FROM user_area_memberships m WHERE m.user_id=u.id AND m.area_slug=${scope} AND m.can_manage_content)))`;}
 function guard(...scopes:string[]){return `EXISTS(SELECT 1 FROM users u WHERE u.id=$1::uuid AND u.access_version=$2 AND u.registration_status='approved' AND ${scopes.map(permission).join(" AND ")})`;}
 const input=`SELECT * FROM jsonb_to_record($4::jsonb) AS x("areaSlug" text,title text,summary text,"imageUrl" text,"imageKey" text,"imageAlt" text,href text)`;
@@ -9,9 +9,10 @@ export function buildGestionMutationQuery(actor:Actor,mutation:GestionMutation){
   const values:unknown[]=[actor.sub,actor.accessVersion,mutation.id];
   let text:string;
   if(mutation.op==="create"){
-    values.push(JSON.stringify(mutation.content));
+    // Sin `published` se publica al crear (comportamiento original); en false queda como borrador.
+    values.push(JSON.stringify(mutation.content),mutation.published!==false);
     text=`WITH input AS (${input}) INSERT INTO site_gestiones(id,title,summary,image_url,image_key,image_alt,href,area_slug,published,published_at,sort_order)
-      SELECT $3::uuid,x.title,x.summary,x."imageUrl",x."imageKey",x."imageAlt",x.href,x."areaSlug",true,now(),0 FROM input x WHERE ${guard('x."areaSlug"')} RETURNING id`;
+      SELECT $3::uuid,x.title,x.summary,x."imageUrl",x."imageKey",x."imageAlt",x.href,x."areaSlug",$5::boolean,CASE WHEN $5::boolean THEN now() END,0 FROM input x WHERE ${guard('x."areaSlug"')} RETURNING id`;
   }else if(mutation.op==="update"){
     values.push(JSON.stringify(mutation.content),mutation.previousImageKey??null);
     text=`WITH input AS (${input}) UPDATE site_gestiones g SET title=x.title,summary=x.summary,image_alt=x."imageAlt",href=x.href,area_slug=x."areaSlug",

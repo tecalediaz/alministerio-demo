@@ -14,6 +14,7 @@ import { getSession } from "@/lib/auth/session";
 import { loadAreaRecords } from "@/lib/areas/runtime";
 import { deleteObjectR2, putObjectR2, r2Configured } from "@/lib/r2";
 import { programaSaveError } from "@/lib/form-errors";
+import { paginaWebOpenTo } from "@/lib/pagina-web";
 import {
   ACREDITACION_AREA_SLUG,
   ACREDITACION_TITLE,
@@ -61,7 +62,8 @@ export type AcreditacionActionState = {
 async function requireAcreditacionSession() {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!canAccessAcreditacion(session)) redirect("/");
+  // Página Web (Programas) es solo para Administración, también en el servidor.
+  if (!canAccessAcreditacion(session) || !paginaWebOpenTo(session.roleSlug)) redirect("/");
   return session;
 }
 

@@ -1,16 +1,10 @@
 import { SignJWT, jwtVerify } from "jose";
-import { isDemoMode } from "@/lib/demo/mode";
 
 export const ACCOUNTS_GATE_COOKIE = "sh_accounts_gate";
 /** Un solo uso: permite el redirect justo después de ingresar el código. */
 export const ACCOUNTS_JUST_UNLOCKED_COOKIE = "sh_accounts_just_unlocked";
 export const ACCOUNTS_JUST_UNLOCKED_TTL_SECONDS = 45;
 
-/** Código extra para entrar a Cuentas fuera de la demo. Sin la variable, Cuentas no se abre. */
-const ACCOUNTS_ACCESS_CODE = process.env.ACCOUNTS_ACCESS_CODE?.trim() ?? "";
-
-/** Código del modo demo: se muestra en pantalla y no abre nada real. */
-export const DEMO_ACCOUNTS_ACCESS_CODE = "demo";
 
 /** Tope si dejan la pestaña abierta en Cuentas. Al salir se borra igual. */
 export const ACCOUNTS_GATE_TTL_SECONDS = 12 * 60 * 60;
@@ -21,17 +15,6 @@ function getSecretKey(): Uint8Array {
     throw new Error("SESSION_SECRET must be at least 32 characters");
   }
   return new TextEncoder().encode(secret);
-}
-
-export function accountsAccessCodeMatches(input: string): boolean {
-  const a = input.trim();
-  const b = isDemoMode() ? DEMO_ACCOUNTS_ACCESS_CODE : ACCOUNTS_ACCESS_CODE;
-  if (!b || a.length !== b.length) return false;
-  let out = 0;
-  for (let i = 0; i < a.length; i++) {
-    out |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return out === 0;
 }
 
 export async function signAccountsGateToken(userId: string): Promise<string> {

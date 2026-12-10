@@ -129,6 +129,16 @@ export async function setMetaPageAccount(pageId: string, accountId: string | nul
   return updated.length > 0;
 }
 
+/** El token cifrado de la Página, para suscribirla o darla de baja de los avisos. `null` si no existe. */
+export async function getMetaPageEncryptedToken(pageId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ encryptedToken: metaPages.pageTokenEncrypted })
+    .from(metaPages)
+    .where(eq(metaPages.pageId, pageId))
+    .limit(1);
+  return row?.encryptedToken ?? null;
+}
+
 /**
  * Guarda un mensaje del aviso de Meta y crea o actualiza su caso M, todo en una transacción.
  * La conversación queda bloqueada (FOR UPDATE) antes de mirar casos: dos avisos de la misma persona

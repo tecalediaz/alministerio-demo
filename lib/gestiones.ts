@@ -1,6 +1,8 @@
 import { CARD_IMAGE_MAX_BYTES } from "./card-image";
 
 export const GESTION_TITLE_MAX = 160;
+/** El sitio muestra la descripción completa junto a la imagen del carrusel: tiene que ser breve. */
+export const GESTION_SUMMARY_MAX = 600;
 export const GESTION_IMAGE_MAX_BYTES = CARD_IMAGE_MAX_BYTES;
 export const GESTION_IMAGE_MAX_EDGE = 2400;
 

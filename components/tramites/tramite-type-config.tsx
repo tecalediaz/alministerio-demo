@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { btnPrimary, btnGhost, inputClass, panelClass } from "@/lib/ui/styles";
+import { IconPlus, IconUpload } from "@/components/ui/icons";
 import { DatePicker, TimePicker } from "@/components/datetime-pickers";
 import type { ManagedTramiteKind, TramiteConfig } from "@/lib/tramite-types";
 
@@ -46,55 +46,70 @@ export function TramiteTypeConfig({ kind, initial, pending, counts = {} }: Props
   }
 
   return (
-    <section className={`@container ${panelClass}`}>
-      <input type="hidden" name="typeConfig" value={JSON.stringify(config)} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--foreground)]">{documents ? "Documentos" : "Fecha"}</h2>
-        <button type="button" className={btnPrimary} disabled={pending} onClick={add}>
-          {documents ? "Agregar documento" : "Agregar fecha"}
-        </button>
+    <section className="card overflow-hidden">
+      <div className="card-head">
+        <h2 className="section-title">{documents ? "Documentos" : "Fechas y cupos"}</h2>
+        <span className="text-xs text-[var(--muted)]">
+          {documents
+            ? `${config.documents.length} de 30`
+            : config.slots.length === 1 ? "1 fecha" : `${config.slots.length} fechas`}
+        </span>
       </div>
-      {documents ? <>
-        <input ref={uploadRef} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple className="sr-only" tabIndex={-1} aria-label="Seleccionar documentos" disabled={pending}
-          onChange={event => { if (event.target.files) selectFiles(event.target.files); event.target.value = ""; }} />
-        <button type="button" disabled={pending} onClick={() => uploadRef.current?.click()}
-          onDragOver={event => { event.preventDefault(); if (!pending) setDragging(true); }} onDragLeave={() => setDragging(false)}
-          onDrop={event => { event.preventDefault(); setDragging(false); if (!pending) selectFiles(event.dataTransfer.files); }}
-          className={`mt-5 flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed p-5 text-center transition-colors ${dragging ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--border)] bg-[var(--muted-bg)]/20"}`}>
-          <span className="font-medium">Arrastrá archivos o hacé clic para cargarlos</span>
-          <span className="text-sm text-[var(--muted)]">PDF, JPG/JPEG o PNG · hasta 8 MB por archivo</span>
-        </button>
-        {uploadError ? <p role="alert" className="mt-3 text-sm text-[var(--destructive)]">{uploadError}</p> : null}
-        {config.documents.map((document, i) => <div key={document.id ?? document.url} className="relative mt-5 border-t border-[var(--border)] pt-5">
-          <button type="button" className={`${btnGhost} absolute right-2 top-2 size-10 shrink-0 px-0`} disabled={pending} aria-label="Quitar documento" title="Quitar documento"
-            onClick={() => { setConfig(c => ({ ...c, documents: c.documents.filter((_, j) => j !== i) })); if (document.id) setFiles(previous => { const next = {...previous}; delete next[document.id!]; return next; }); }}><RemoveIcon /></button>
-          <div className="grid min-w-0 gap-3 pr-12 md:grid-cols-2">
-            <label className="min-w-0 text-sm">Nombre
-              <input required maxLength={160} value={document.title} disabled={pending} className={`mt-1 ${inputClass}`} onChange={event => patchDocument(i, { title: event.target.value })} />
+      <div className="card-body space-y-3">
+        <input type="hidden" name="typeConfig" value={JSON.stringify(config)} />
+        {documents ? <>
+          <input ref={uploadRef} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple className="sr-only" tabIndex={-1} aria-label="Seleccionar documentos" disabled={pending}
+            onChange={event => { if (event.target.files) selectFiles(event.target.files); event.target.value = ""; }} />
+          <button type="button" disabled={pending} onClick={add}
+            onDragOver={event => { event.preventDefault(); if (!pending) setDragging(true); }} onDragLeave={() => setDragging(false)}
+            onDrop={event => { event.preventDefault(); setDragging(false); if (!pending) selectFiles(event.dataTransfer.files); }}
+            className={`flex w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed px-3 py-5 text-center transition-colors disabled:opacity-60 ${dragging ? "border-[var(--accent)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--muted-bg)]/40 hover:bg-[var(--muted-bg)]"}`}>
+            <IconUpload className="text-[var(--muted)]" />
+            <span className="text-sm font-medium">Arrastrá archivos o hacé clic para cargarlos</span>
+            <span className="text-xs text-[var(--muted)]">PDF, JPG/JPEG o PNG · hasta 8 MB por archivo · hasta 64 MB por guardado · máximo 30 archivos</span>
+          </button>
+          {uploadError ? <p role="alert" className="field-error">{uploadError}</p> : null}
+          {config.documents.length === 0 ? (
+            <p className="text-[13px] text-[var(--muted)]">Todavía no hay documentos. Cargá al menos uno para poder guardar.</p>
+          ) : null}
+          {config.documents.map((document, i) => <div key={document.id ?? document.url} className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 rounded-md border border-[var(--border)] p-3">
+            <label className="min-w-0 flex-1 basis-56">
+              <span className="field-label">Nombre</span>
+              <input required maxLength={160} value={document.title} disabled={pending} className="input" onChange={event => patchDocument(i, { title: event.target.value })} />
+              <span className="field-help block break-all">{document.fileName ?? "Archivo guardado"}</span>
             </label>
-            <p className="self-end break-words text-sm text-[var(--muted)]">{document.fileName ?? "Archivo guardado"}</p>
-          </div>
-          {document.id && files[document.id] ? <input name={`document-${document.id}`} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" ref={element => {
-            if (!element) return; const transfer = new DataTransfer(); transfer.items.add(files[document.id!]); element.files = transfer.files;
-          }} /> : null}
-        </div>)}
-      </> : (
-        <>
-          {config.slots.map((slot, i) => (
-            <BookingSlotEditor key={slot.id} slot={slot} reserved={counts[slot.id] ?? 0} pending={pending}
-              onChange={patch => patchSlot(i, patch)}
-              onRemove={() => setConfig(c => ({ ...c, slots: c.slots.filter((_, j) => j !== i) }))} />
-          ))}
-        </>
-      )}
+            <button type="button" className="btn btn-danger-quiet btn-sm ml-auto self-center" disabled={pending}
+              onClick={() => { setConfig(c => ({ ...c, documents: c.documents.filter((_, j) => j !== i) })); if (document.id) setFiles(previous => { const next = {...previous}; delete next[document.id!]; return next; }); }}>Quitar documento</button>
+            {document.id && files[document.id] ? <input name={`document-${document.id}`} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" ref={element => {
+              if (!element) return; const transfer = new DataTransfer(); transfer.items.add(files[document.id!]); element.files = transfer.files;
+            }} /> : null}
+          </div>)}
+        </> : (
+          <>
+            <p className="field-help mt-0">Cada fecha tiene lugar y cupo propios. Las horas corresponden a Argentina.</p>
+            {config.slots.length === 0 ? (
+              <p className="text-[13px] text-[var(--muted)]">Todavía no hay fechas. Agregá al menos una para poder guardar.</p>
+            ) : null}
+            {config.slots.map((slot, i) => (
+              <BookingSlotEditor key={slot.id} index={i} slot={slot} reserved={counts[slot.id] ?? 0} pending={pending}
+                onChange={patch => patchSlot(i, patch)}
+                onRemove={() => setConfig(c => ({ ...c, slots: c.slots.filter((_, j) => j !== i) }))} />
+            ))}
+            <button type="button" className="btn btn-secondary" disabled={pending} onClick={add}>
+              <IconPlus />
+              Agregar fecha
+            </button>
+          </>
+        )}
+      </div>
     </section>
   );
 }
 
 
 type Slot = TramiteConfig["slots"][number];
-function BookingSlotEditor({ slot, reserved, pending, onChange, onRemove }: {
-  slot: Slot; reserved: number; pending: boolean;
+function BookingSlotEditor({ index, slot, reserved, pending, onChange, onRemove }: {
+  index: number; slot: Slot; reserved: number; pending: boolean;
   onChange: (patch: Partial<Slot>) => void; onRemove: () => void;
 }) {
   const id = useId();
@@ -107,35 +122,42 @@ function BookingSlotEditor({ slot, reserved, pending, onChange, onRemove }: {
     onChange({ date: nextDate && nextTime ? new Date(`${nextDate}T${nextTime}:00-03:00`).toISOString() : "" });
   }
   return (
-    <div className="relative mt-5 border-t border-[var(--border)] pt-5">
-      <button type="button" className={`${btnGhost} absolute right-2 top-2 size-10 shrink-0 px-0`} disabled={pending || reserved > 0} onClick={onRemove} aria-label="Quitar fecha" title="Quitar fecha">
-        <RemoveIcon />
-      </button>
-      <div className="grid min-w-0 grid-cols-1 items-end gap-4 pt-8 @min-[28rem]:grid-cols-2 @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,.8fr)_minmax(0,1.2fr)_7rem] @min-[48rem]:pt-0 @min-[48rem]:pr-12">
-      <div className="min-w-0"><label htmlFor={`${id}-date`} className="text-sm">Fecha</label>
-        <DatePicker compact placeholder="Fecha" id={`${id}-date`} aria-label="Fecha de reserva" required disabled={pending || reserved > 0}
-          value={date} onChange={value => changeDateTime(value, time)} className="mt-1" />
+    <fieldset className="min-w-0 rounded-md border border-[var(--border)] p-3">
+      <legend className="px-1 text-xs text-[var(--muted)]">Fecha {index + 1}</legend>
+      <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem]">
+        <div className="min-w-0"><label htmlFor={`${id}-date`} className="field-label">Fecha</label>
+          <DatePicker compact placeholder="Fecha" id={`${id}-date`} aria-label="Fecha de reserva" required disabled={pending || reserved > 0}
+            value={date} onChange={value => changeDateTime(value, time)} />
+        </div>
+        <div className="min-w-0"><label htmlFor={`${id}-time`} className="field-label">Hora</label>
+          <TimePicker compact placeholder="Hora" id={`${id}-time`} aria-label="Hora de reserva" required disabled={pending || reserved > 0}
+            value={time} onChange={value => changeDateTime(date, value)} />
+        </div>
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <label htmlFor={`${id}-capacity`} className="field-label">Cupo total</label>
+          <input id={`${id}-capacity`} required type="text" inputMode="numeric" pattern="[1-9][0-9]*" maxLength={6} disabled={pending}
+            value={capacity} aria-describedby={reserved ? `${id}-reserved` : undefined}
+            className="input" onChange={event => {
+              const value = event.target.value.replace(/\D/g, "").replace(/^0+/, "");
+              setCapacity(value); onChange({ capacity: Number(value) });
+            }} />
+        </div>
+        <div className="col-span-full min-w-0">
+          <label htmlFor={`${id}-location`} className="field-label">Lugar</label>
+          <input id={`${id}-location`} required maxLength={200} disabled={pending || reserved > 0} value={slot.location}
+            className="input" onChange={event => onChange({ location: event.target.value })} />
+        </div>
       </div>
-      <div className="min-w-0"><label htmlFor={`${id}-time`} className="text-sm">Hora</label>
-        <TimePicker compact placeholder="Hora" id={`${id}-time`} aria-label="Hora de reserva" required disabled={pending || reserved > 0}
-          value={time} onChange={value => changeDateTime(date, value)} className="mt-1" />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p id={`${id}-reserved`} className="min-w-0 flex-1 basis-48 text-xs text-[var(--muted)]">
+          {reserved
+            ? `${reserved} reservas confirmadas. Fecha, hora y lugar quedan fijos y no se puede quitar; el cupo mínimo es ${reserved}.`
+            : "Sin reservas todavía."}
+        </p>
+        <button type="button" className="btn btn-danger-quiet btn-sm" disabled={pending || reserved > 0} onClick={onRemove}>
+          Quitar fecha
+        </button>
       </div>
-      <label className="min-w-0 text-sm">Lugar
-        <input required maxLength={200} disabled={pending || reserved > 0} value={slot.location}
-          className={`mt-1 ${inputClass}`} onChange={event => onChange({ location: event.target.value })} />
-      </label>
-      <label className="min-w-0 text-sm">Cupo total
-        <input required type="text" inputMode="numeric" pattern="[1-9][0-9]*" maxLength={6} disabled={pending}
-          value={capacity} aria-describedby={reserved ? `${id}-reserved` : undefined}
-          className={`mt-1 ${inputClass}`} onChange={event => {
-            const value = event.target.value.replace(/\D/g, "").replace(/^0+/, "");
-            setCapacity(value); onChange({ capacity: Number(value) });
-          }} />
-      </label>
-      {reserved ? <p id={`${id}-reserved`} className="text-xs text-[var(--muted)] col-span-full">{reserved} reservas confirmadas. Conservá fecha y lugar; el cupo mínimo es {reserved}.</p> : null}
-      </div>
-    </div>
+    </fieldset>
   );
 }
-
-function RemoveIcon() { return <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>; }

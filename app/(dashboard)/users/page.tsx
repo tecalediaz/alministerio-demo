@@ -34,7 +34,18 @@ export default async function UsersPage({
   }));
 
   const [rows, memberships, areas] = await Promise.all([
-    db.select().from(users).orderBy(asc(users.email)),
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        displayName: users.displayName,
+        phone: users.phone,
+        createdAt: users.createdAt,
+        appRole: users.appRole,
+        registrationStatus: users.registrationStatus,
+      })
+      .from(users)
+      .orderBy(asc(users.email)),
     db.select({ userId: userAreaMemberships.userId, areaSlug: userAreaMemberships.areaSlug, canManageTramites: userAreaMemberships.canManageTramites, canManageContent: userAreaMemberships.canManageContent }).from(userAreaMemberships),
     loadAreaOptions(),
   ]);
@@ -51,14 +62,12 @@ export default async function UsersPage({
   }));
 
   return (
-    <div className="mx-auto max-w-5xl pb-10">
-      <UsersAdminView
-        currentUserId={session.sub}
-        roles={rolesForPicker}
-        areas={areas}
-        users={userList}
-        initialTab={initialTab}
-      />
-    </div>
+    <UsersAdminView
+      currentUserId={session.sub}
+      roles={rolesForPicker}
+      areas={areas}
+      users={userList}
+      initialTab={initialTab}
+    />
   );
 }

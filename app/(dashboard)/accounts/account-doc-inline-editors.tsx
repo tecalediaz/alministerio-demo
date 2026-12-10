@@ -1,185 +1,28 @@
 "use client";
 
 /**
- * Formularios de edición inline para cada tipo de ítem del documento.
- * Cada uno recibe los valores iniciales, llama onSave con los valores actualizados
- * y onCancel para descartar.
+ * Campos de edición de cada tipo de ítem del documento de una cuenta.
+ * Son controlados: el estado (borrador) vive en el diálogo que los usa, así se
+ * conserva aunque el diálogo se oculte para pedir una confirmación.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { PendingLabel } from "@/components/button-spinner";
+import { useId } from "react";
 import { Select } from "@/components/select";
 import { PasswordRevealInput } from "@/components/password-input";
+import { Field } from "@/components/ui/field";
 import {
   inferSocialProfileUrl,
   sanitizeSocialHandle,
 } from "@/lib/social-account-doc/infer-profile-url";
+import type { ClientSocialNetwork } from "@/lib/social-account-doc/client-doc";
+import { isSafeProfileUrl } from "@/lib/social-account-doc/profile-url";
 import type {
-  StructuredSocialAccountDoc,
+  SocialAccountContact,
   SocialNetwork,
   TeamMember,
-  SocialAccountContact,
 } from "@/lib/social-account-doc/schema";
 
-// ── Shared primitives ──────────────────────────────────────────────────────────
-function Label({ children }: { children: ReactNode }) {
-  return (
-    <label className="block text-[11px] font-bold uppercase tracking-wide text-[var(--muted)]">
-      {children}
-    </label>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <Label>{label}</Label>
-      {children}
-    </div>
-  );
-}
-
-const inputCls =
-  "mt-0.5 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none focus:ring-2 focus:ring-[var(--accent)]/40";
-
-function Inp({
-  value,
-  onChange,
-  placeholder,
-  type = "text",
-  disabled,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  type?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <input
-      type={type}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      disabled={disabled}
-      className={`${inputCls} disabled:opacity-50 disabled:cursor-not-allowed`}
-    />
-  );
-}
-
-function Txt({
-  value,
-  onChange,
-  placeholder,
-  rows = 4,
-  mono,
-  disabled,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  rows?: number;
-  mono?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      rows={rows}
-      disabled={disabled}
-      className={`${inputCls} ${mono ? "font-mono" : ""} resize-y disabled:cursor-not-allowed disabled:opacity-50`}
-    />
-  );
-}
-
-function EditActions({
-  onSave,
-  onCancel,
-  pending,
-  formLocked,
-}: {
-  onSave: () => void;
-  onCancel: () => void;
-  /** Guardando: spinner en Aplicar y todo deshabilitado */
-  pending?: boolean;
-  /** Otra operación (p. ej. eliminar): sin spinner en Aplicar, formulario igual bloqueado */
-  formLocked?: boolean;
-}) {
-  const savePending = Boolean(pending);
-  const locked = savePending || Boolean(formLocked);
-  return (
-    <div className="mt-4 flex gap-2">
-      <button
-        type="button"
-        onClick={onSave}
-        disabled={locked}
-        className="inline-flex min-h-[36px] items-center justify-center rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:opacity-90 transition disabled:opacity-60"
-      >
-        <PendingLabel pending={savePending} idle="Aplicar" busyLabel="Guardando…" variant="primary" />
-      </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        disabled={locked}
-        className="rounded-lg border border-[var(--border)] px-4 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--foreground)] transition disabled:opacity-50"
-      >
-        Cancelar
-      </button>
-    </div>
-  );
-}
-
-// ── Section inline editor ──────────────────────────────────────────────────────
-export type SectionValue = StructuredSocialAccountDoc["sections"][number];
-
-export function InlineEditSection({
-  section,
-  onSave,
-  onCancel,
-  pending,
-}: {
-  section: SectionValue;
-  onSave: (s: SectionValue) => void;
-  onCancel: () => void;
-  pending?: boolean;
-}) {
-  const [title, setTitle] = useState(section.title);
-  const [body, setBody] = useState(section.bodyMarkdown);
-  const [tags, setTags] = useState((section.tags ?? []).join(", "));
-
-  return (
-    <div className="space-y-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--background)]/80 p-4">
-      <Field label="Título de sección">
-        <Inp value={title} onChange={setTitle} placeholder="Identidad y voz" />
-      </Field>
-      <Field label="Contenido (Markdown)">
-        <Txt value={body} onChange={setBody} rows={7} mono placeholder="## Tono&#10;- Institucional pero cercano…" />
-      </Field>
-      <Field label="Etiquetas (separadas por coma)">
-        <Inp value={tags} onChange={setTags} placeholder="tono, identidad" />
-      </Field>
-      <EditActions
-        onSave={() =>
-          onSave({
-            id: section.id,
-            title: title.trim() || section.title,
-            bodyMarkdown: body,
-            tags:
-              tags.split(",").map((t) => t.trim()).filter(Boolean).length > 0
-                ? tags.split(",").map((t) => t.trim()).filter(Boolean)
-                : undefined,
-          })
-        }
-        onCancel={onCancel}
-        pending={pending}
-      />
-    </div>
-  );
-}
-
-// ── Network inline editor ──────────────────────────────────────────────────────
+// ── Red ────────────────────────────────────────────────────────────────────────
 const PLATFORMS: { value: SocialNetwork["platform"]; label: string }[] = [
   { value: "INSTAGRAM", label: "Instagram" },
   { value: "FACEBOOK", label: "Facebook" },
@@ -187,332 +30,317 @@ const PLATFORMS: { value: SocialNetwork["platform"]; label: string }[] = [
   { value: "TIKTOK", label: "TikTok" },
 ];
 
-export function InlineEditNetwork({
-  network,
-  onSave,
-  onCancel,
-  pending,
-  formLocked,
-  showNotesField = true,
-}: {
-  network: SocialNetwork;
-  onSave: (n: SocialNetwork) => void;
-  onCancel: () => void;
-  pending?: boolean;
-  formLocked?: boolean;
-  /** Si es false, no se muestra el campo y al guardar se conservan las notas ya guardadas. */
-  showNotesField?: boolean;
-}) {
-  const [platform, setPlatform] = useState<SocialNetwork["platform"]>(network.platform);
-  const [username, setUsername] = useState(network.username ?? "");
-  const [password, setPassword] = useState(network.password ?? "");
-  const [profileUrl, setProfileUrl] = useState(
-    () =>
+export type NetworkDraft = {
+  platform: SocialNetwork["platform"];
+  username: string;
+  /** Contraseña nueva. Vacía conserva la guardada (si hay). */
+  password: string;
+  /** Referencia a la contraseña guardada; el valor nunca llega al formulario. */
+  passwordRef?: string;
+  /** Quitar la contraseña guardada al guardar. */
+  clearPassword: boolean;
+  profileUrl: string;
+  notes: string;
+};
+
+export function networkDraftFrom(network: ClientSocialNetwork): NetworkDraft {
+  return {
+    platform: network.platform,
+    username: network.username ?? "",
+    password: network.newPassword ?? "",
+    passwordRef: network.passwordRef,
+    clearPassword: false,
+    profileUrl:
       network.profileUrl ??
       inferSocialProfileUrl(network.platform, network.username ?? "") ??
       "",
-  );
-  const [notes, setNotes] = useState(network.notes ?? "");
+    notes: network.notes ?? "",
+  };
+}
 
-  const prevPlatformRef = useRef(platform);
-  const prevUsernameRef = useRef(username);
+export function networkFromDraft(draft: NetworkDraft): ClientSocialNetwork {
+  const handle = sanitizeSocialHandle(draft.username);
+  const trimmedProfile = draft.profileUrl.trim();
+  const inferred = inferSocialProfileUrl(draft.platform, draft.username);
+  const newPassword = draft.password.trim() || undefined;
+  const passwordRef = !newPassword && !draft.clearPassword ? draft.passwordRef : undefined;
+  return {
+    platform: draft.platform,
+    username: handle || undefined,
+    newPassword,
+    passwordRef,
+    hasPassword: !!newPassword || !!passwordRef,
+    profileUrl: trimmedProfile || inferred || undefined,
+    notes: draft.notes.trim() || undefined,
+  };
+}
 
-  useEffect(() => {
-    const oldInf =
-      inferSocialProfileUrl(prevPlatformRef.current, prevUsernameRef.current) ?? "";
-    const newInf = inferSocialProfileUrl(platform, username) ?? "";
+/** Mismo criterio que el servidor; el servidor vuelve a validar al guardar. */
+export function networkDraftError(draft: NetworkDraft): string | null {
+  const url = draft.profileUrl.trim();
+  if (url && !isSafeProfileUrl(url)) return "Tiene que empezar con https:// o http://.";
+  return null;
+}
 
-    setProfileUrl((prev) => {
-      const pt = prev.trim();
-      if (!newInf) {
-        if (!pt || (oldInf !== "" && pt === oldInf)) return "";
-        return prev;
-      }
-      if (!pt || (oldInf !== "" && pt === oldInf)) return newInf;
-      return prev;
-    });
+/**
+ * Al cambiar plataforma o usuario, la URL del perfil se recalcula solo si estaba
+ * vacía o era la que se había deducido antes (no pisa una URL escrita a mano).
+ */
+function withInferredProfile(prev: NetworkDraft, next: NetworkDraft): NetworkDraft {
+  const oldInf = inferSocialProfileUrl(prev.platform, prev.username) ?? "";
+  const newInf = inferSocialProfileUrl(next.platform, next.username) ?? "";
+  const current = prev.profileUrl.trim();
+  const wasInferred = !current || (oldInf !== "" && current === oldInf);
+  if (!wasInferred) return next;
+  return { ...next, profileUrl: newInf };
+}
 
-    prevPlatformRef.current = platform;
-    prevUsernameRef.current = username;
-  }, [platform, username]);
-
-  const fieldsDisabled = Boolean(pending) || Boolean(formLocked);
-
+export function NetworkFields({
+  draft,
+  onChange,
+  profileUrlError,
+}: {
+  draft: NetworkDraft;
+  onChange: (next: NetworkDraft) => void;
+  profileUrlError?: string | null;
+}) {
+  const id = useId();
+  const hasStored = !!draft.passwordRef;
+  const keepsStored = hasStored && !draft.clearPassword && !draft.password;
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--background)]/80 p-4">
-      <Field label="Plataforma">
+    <div className="grid gap-3">
+      <Field label="Plataforma" htmlFor={`${id}-platform`}>
         <Select
-          value={platform}
-          onChange={(v) => setPlatform(v as SocialNetwork["platform"])}
-          disabled={fieldsDisabled}
+          id={`${id}-platform`}
+          value={draft.platform}
+          onChange={(v) =>
+            onChange(
+              withInferredProfile(draft, { ...draft, platform: v as SocialNetwork["platform"] }),
+            )
+          }
           aria-label="Plataforma"
-          options={PLATFORMS.map((p) => ({
-            value: p.value,
-            label: p.label,
-          }))}
+          options={PLATFORMS}
         />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Usuario">
-          <Inp value={username} onChange={setUsername} placeholder="@ministerio.demo" disabled={fieldsDisabled} />
-        </Field>
-        <Field label="Contraseña">
-          <PasswordRevealInput
-            value={password}
-            onChange={setPassword}
-            placeholder="••••••••"
-            disabled={fieldsDisabled}
-            autoComplete="off"
-          />
-        </Field>
-      </div>
-      <Field label="URL del perfil">
-        <Inp value={profileUrl} onChange={setProfileUrl} placeholder="https://www.instagram.com/…" disabled={fieldsDisabled} />
-      </Field>
-      {showNotesField ? (
-        <Field label="Notas">
-          <Inp value={notes} onChange={setNotes} placeholder="Cuenta verificada, solo contenido institucional…" disabled={fieldsDisabled} />
-        </Field>
-      ) : null}
-      <EditActions
-        onSave={() => {
-          const handle = sanitizeSocialHandle(username);
-          const trimmedProfile = profileUrl.trim();
-          const inferred = inferSocialProfileUrl(platform, username);
-          onSave({
-            platform,
-            username: handle || undefined,
-            password: password.trim() || undefined,
-            profileUrl: trimmedProfile || inferred || undefined,
-            notes: showNotesField ? notes.trim() || undefined : network.notes,
-          });
-        }}
-        onCancel={onCancel}
-        pending={pending}
-        formLocked={formLocked}
-      />
-    </div>
-  );
-}
-
-// ── Team member inline editor ──────────────────────────────────────────────────
-export function InlineEditTeam({
-  member,
-  onSave,
-  onCancel,
-  pending,
-  formLocked,
-}: {
-  member: TeamMember;
-  onSave: (m: TeamMember) => void;
-  onCancel: () => void;
-  pending?: boolean;
-  formLocked?: boolean;
-}) {
-  const [role, setRole] = useState(member.role);
-  const [name, setName] = useState(member.name);
-  const [email, setEmail] = useState(member.email ?? "");
-  const [phone, setPhone] = useState(member.phone ?? "");
-
-  const fieldsDisabled = Boolean(pending) || Boolean(formLocked);
-
-  return (
-    <div className="space-y-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--background)]/80 p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Cargo / Rol">
-          <Inp value={role} onChange={setRole} placeholder="Jefe de área" disabled={fieldsDisabled} />
-        </Field>
-        <Field label="Nombre y apellido">
-          <Inp value={name} onChange={setName} placeholder="Juan Pérez" disabled={fieldsDisabled} />
-        </Field>
-        <Field label="Correo">
-          <Inp type="email" value={email} onChange={setEmail} placeholder="jperez@demo.example" disabled={fieldsDisabled} />
-        </Field>
-        <Field label="Teléfono">
-          <Inp value={phone} onChange={setPhone} placeholder="380-XXX-XXXX" disabled={fieldsDisabled} />
-        </Field>
-      </div>
-      <EditActions
-        onSave={() =>
-          onSave({
-            role: role.trim() || member.role,
-            name: name.trim() || member.name,
-            email: email.trim() || undefined,
-            phone: phone.trim() || undefined,
-          })
-        }
-        onCancel={onCancel}
-        pending={pending}
-        formLocked={formLocked}
-      />
-    </div>
-  );
-}
-
-// ── Contact inline editor ──────────────────────────────────────────────────────
-export function InlineEditContact({
-  contact,
-  onSave,
-  onCancel,
-  pending,
-  formLocked,
-}: {
-  contact: SocialAccountContact;
-  onSave: (c: SocialAccountContact) => void;
-  onCancel: () => void;
-  pending?: boolean;
-  formLocked?: boolean;
-}) {
-  const [heading, setHeading] = useState(contact.heading ?? "");
-  const termsInitial =
-    contact.terms && contact.terms.length > 0
-      ? contact.terms.join("\n")
-      : (contact.name ?? "");
-  const [termsText, setTermsText] = useState(termsInitial);
-  const [guidelines, setGuidelines] = useState(contact.sensitiveGuidelines ?? "");
-
-  const fieldsDisabled = Boolean(pending) || Boolean(formLocked);
-
-  return (
-    <div className="space-y-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--background)]/80 p-4">
-      <div className="space-y-3">
-        <Field label="Título / ámbito">
-          <Inp
-            value={heading}
-            onChange={setHeading}
-            placeholder="Ej. Dirección General del Consejo de Discapacidad"
-            disabled={fieldsDisabled}
-          />
-        </Field>
-        <Field label="Términos (uno por línea)">
-          <Txt
-            value={termsText}
-            onChange={setTermsText}
-            rows={8}
-            placeholder={
-              "Persona con discapacidad\nPersona ciega\nPersona con discapacidad auditiva\n…"
+        <Field label="Usuario" htmlFor={`${id}-user`}>
+          <input
+            id={`${id}-user`}
+            className="input"
+            value={draft.username}
+            onChange={(e) =>
+              onChange(withInferredProfile(draft, { ...draft, username: e.target.value }))
             }
-            disabled={fieldsDisabled}
+            placeholder="@ministerio.demo"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
         </Field>
-        <Field label="Temas sensibles / qué no publicar">
-          <Txt
-            value={guidelines}
-            onChange={setGuidelines}
-            rows={5}
-            placeholder="Ej. no publicar entregas de baño adaptado, módulos alimentarios, electrodomésticos…"
-            disabled={fieldsDisabled}
+        <Field
+          label="Contraseña"
+          help={keepsStored ? "Dejala vacía para conservar la guardada." : undefined}
+        >
+          <PasswordRevealInput
+            value={draft.password}
+            onChange={(password) =>
+              onChange({ ...draft, password, clearPassword: password ? false : draft.clearPassword })
+            }
+            placeholder={hasStored && !draft.clearPassword ? "Sin cambios" : "••••••••"}
+            autoComplete="off"
+            disabled={draft.clearPassword}
           />
+          {hasStored ? (
+            <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-[13px] text-[var(--muted)]">
+              <input
+                type="checkbox"
+                checked={draft.clearPassword}
+                onChange={(e) =>
+                  onChange({ ...draft, clearPassword: e.target.checked, password: e.target.checked ? "" : draft.password })
+                }
+                className="size-4 accent-[var(--accent)]"
+              />
+              Quitar la contraseña guardada
+            </label>
+          ) : null}
         </Field>
       </div>
-
-      <EditActions
-        onSave={() => {
-          const lines = termsText
-            .split("\n")
-            .map((l) => l.trim())
-            .filter((l) => l.length > 0);
-          onSave({
-            heading: heading.trim() || undefined,
-            terms: lines.length > 0 ? lines : undefined,
-            sensitiveGuidelines: guidelines.trim() || undefined,
-          });
-        }}
-        onCancel={onCancel}
-        pending={pending}
-        formLocked={formLocked}
-      />
+      <Field
+        label="URL del perfil"
+        htmlFor={`${id}-url`}
+        help="Se completa sola a partir del usuario. Podés cambiarla."
+        error={profileUrlError}
+      >
+        <input
+          id={`${id}-url`}
+          className="input"
+          inputMode="url"
+          aria-invalid={profileUrlError ? true : undefined}
+          value={draft.profileUrl}
+          onChange={(e) => onChange({ ...draft, profileUrl: e.target.value })}
+          placeholder="https://www.instagram.com/…"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+      </Field>
+      <Field label="Notas" htmlFor={`${id}-notes`} optional>
+        <textarea
+          id={`${id}-notes`}
+          className="textarea"
+          rows={3}
+          value={draft.notes}
+          onChange={(e) => onChange({ ...draft, notes: e.target.value })}
+          placeholder="Cuenta verificada, solo contenido institucional…"
+        />
+      </Field>
     </div>
   );
 }
 
-// ── Highlight inline editor ────────────────────────────────────────────────────
-export type HighlightValue = StructuredSocialAccountDoc["highlights"][number];
+// ── Contacto (fila `team`) ─────────────────────────────────────────────────────
+export type TeamDraft = { role: string; name: string; email: string; phone: string };
 
-export function InlineEditHighlight({
-  highlight,
-  onSave,
-  onCancel,
-  pending,
-  formLocked,
+export function teamDraftFrom(member: TeamMember): TeamDraft {
+  return {
+    role: member.role,
+    name: member.name,
+    email: member.email ?? "",
+    phone: member.phone ?? "",
+  };
+}
+
+/** Rol y nombre vacíos conservan el valor anterior (mismo criterio de siempre). */
+export function teamFromDraft(draft: TeamDraft, previous: TeamMember): TeamMember {
+  return {
+    role: draft.role.trim() || previous.role,
+    name: draft.name.trim() || previous.name,
+    email: draft.email.trim() || undefined,
+    phone: draft.phone.trim() || undefined,
+  };
+}
+
+export function TeamFields({
+  draft,
+  onChange,
 }: {
-  highlight: HighlightValue;
-  onSave: (h: HighlightValue) => void;
-  onCancel: () => void;
-  pending?: boolean;
-  formLocked?: boolean;
+  draft: TeamDraft;
+  onChange: (next: TeamDraft) => void;
 }) {
-  const [label, setLabel] = useState(highlight.label);
-  const [value, setValue] = useState(highlight.value);
-  const [barPercent, setBarPercent] = useState(
-    highlight.barPercent !== undefined ? String(highlight.barPercent) : "",
-  );
-
-  const fieldsDisabled = Boolean(pending) || Boolean(formLocked);
-
+  const id = useId();
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--background)]/80 p-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Etiqueta">
-          <Inp value={label} onChange={setLabel} placeholder="Frecuencia" disabled={fieldsDisabled} />
-        </Field>
-        <Field label="Notas">
-          <Inp value={value} onChange={setValue} placeholder="Notas o detalle" disabled={fieldsDisabled} />
-        </Field>
-        <Field label="Barra % (0-100)">
-          <Inp type="number" value={barPercent} onChange={setBarPercent} placeholder="75" disabled={fieldsDisabled} />
-        </Field>
-      </div>
-      <EditActions
-        onSave={() => {
-          const bp =
-            barPercent !== "" && !isNaN(Number(barPercent))
-              ? Math.min(100, Math.max(0, Number(barPercent)))
-              : undefined;
-          onSave({
-            label: label.trim() || highlight.label,
-            value: value.trim() || highlight.value,
-            barPercent: bp,
-          });
-        }}
-        onCancel={onCancel}
-        pending={pending}
-        formLocked={formLocked}
-      />
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field label="Nombre y apellido" htmlFor={`${id}-name`}>
+        <input
+          id={`${id}-name`}
+          className="input"
+          value={draft.name}
+          onChange={(e) => onChange({ ...draft, name: e.target.value })}
+          placeholder="Juan Pérez"
+          autoComplete="off"
+        />
+      </Field>
+      <Field label="Cargo o rol" htmlFor={`${id}-role`}>
+        <input
+          id={`${id}-role`}
+          className="input"
+          value={draft.role}
+          onChange={(e) => onChange({ ...draft, role: e.target.value })}
+          placeholder="Jefe de área"
+          autoComplete="off"
+        />
+      </Field>
+      <Field label="Correo" htmlFor={`${id}-email`} optional>
+        <input
+          id={`${id}-email`}
+          className="input"
+          type="email"
+          value={draft.email}
+          onChange={(e) => onChange({ ...draft, email: e.target.value })}
+          placeholder="jperez@demo.example"
+          autoComplete="off"
+        />
+      </Field>
+      <Field label="Teléfono" htmlFor={`${id}-phone`} optional>
+        <input
+          id={`${id}-phone`}
+          className="input"
+          type="tel"
+          value={draft.phone}
+          onChange={(e) => onChange({ ...draft, phone: e.target.value })}
+          placeholder="380-XXX-XXXX"
+          autoComplete="off"
+        />
+      </Field>
     </div>
   );
 }
 
-// ── Admin action buttons (Edit + Delete) ───────────────────────────────────────
-export function AdminItemActions({
-  onEdit,
-  onDelete,
+// ── Terminología (fila `contacts`) ─────────────────────────────────────────────
+export type ContactDraft = { heading: string; termsText: string; guidelines: string };
+
+export function contactDraftFrom(contact: SocialAccountContact): ContactDraft {
+  return {
+    heading: contact.heading ?? "",
+    termsText:
+      contact.terms && contact.terms.length > 0
+        ? contact.terms.join("\n")
+        : (contact.name ?? ""),
+    guidelines: contact.sensitiveGuidelines ?? "",
+  };
+}
+
+export function contactFromDraft(draft: ContactDraft): SocialAccountContact {
+  const lines = draft.termsText
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  return {
+    heading: draft.heading.trim() || undefined,
+    terms: lines.length > 0 ? lines : undefined,
+    sensitiveGuidelines: draft.guidelines.trim() || undefined,
+  };
+}
+
+export function ContactFields({
+  draft,
+  onChange,
 }: {
-  onEdit: () => void;
-  onDelete: () => void;
+  draft: ContactDraft;
+  onChange: (next: ContactDraft) => void;
 }) {
+  const id = useId();
   return (
-    <div className="flex shrink-0 items-center gap-1">
-      <button
-        type="button"
-        onClick={onEdit}
-        className="flex size-7 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--muted-bg)]/60 hover:text-[var(--foreground)] transition"
-        aria-label="Editar"
-      >
-        <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M11.5 2.5a1.41 1.41 0 012 2L5 13H2.5v-2.5L11.5 2.5z" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onClick={onDelete}
-        className="flex size-7 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-red-500/10 hover:text-red-500 transition"
-        aria-label="Eliminar"
-      >
-        <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M2 4h12M5 4V3a1 1 0 011-1h4a1 1 0 011 1v1M10 8v4M6 8v4M3 4l.7 9a1 1 0 001 .9h6.6a1 1 0 001-.9L13 4" />
-        </svg>
-      </button>
+    <div className="grid gap-3">
+      <Field label="Título o ámbito" htmlFor={`${id}-heading`} optional>
+        <input
+          id={`${id}-heading`}
+          className="input"
+          value={draft.heading}
+          onChange={(e) => onChange({ ...draft, heading: e.target.value })}
+          placeholder="Ej. Dirección General del Consejo de Discapacidad"
+        />
+      </Field>
+      <Field label="Términos" htmlFor={`${id}-terms`} help="Uno por línea.">
+        <textarea
+          id={`${id}-terms`}
+          className="textarea"
+          rows={8}
+          value={draft.termsText}
+          onChange={(e) => onChange({ ...draft, termsText: e.target.value })}
+          placeholder={"Persona con discapacidad\nPersona ciega\nPersona con discapacidad auditiva"}
+        />
+      </Field>
+      <Field label="Temas sensibles o qué no publicar" htmlFor={`${id}-guidelines`} optional>
+        <textarea
+          id={`${id}-guidelines`}
+          className="textarea"
+          rows={5}
+          value={draft.guidelines}
+          onChange={(e) => onChange({ ...draft, guidelines: e.target.value })}
+          placeholder="Ej. no publicar entregas de baño adaptado, módulos alimentarios, electrodomésticos…"
+        />
+      </Field>
     </div>
   );
 }

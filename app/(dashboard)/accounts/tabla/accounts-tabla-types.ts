@@ -1,9 +1,10 @@
-import type { StructuredSocialAccountDoc } from "@/lib/social-account-doc/schema";
+import type { ClientAccountDoc } from "@/lib/social-account-doc/client-doc";
 
 export type SerializedAccountTableRow = {
   id: string;
   slug: string;
   name: string;
   updatedAt: string;
-  doc: StructuredSocialAccountDoc;
+  /** Sin contraseñas: solo si hay una y su referencia. */
+  doc: ClientAccountDoc;
 };

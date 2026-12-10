@@ -1,19 +1,18 @@
 "use client";
-import {calendarFailureEffect} from "@/lib/al-calendario/calendar-failure";
-import type {CalendarSelection} from "@/lib/al-calendario/calendar-access";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { chatAlCalendarEventsAction } from "@/app/actions/al-calendar-events-ai";
 import { createAlCalendarEventsFromAiAction } from "@/app/actions/al-calendar-events";
 import { ButtonSpinner } from "@/components/button-spinner";
-import { SuggestLoader } from "@/components/al-calendario/suggest-loader";
+import { IconArrowLeft, IconSend } from "@/components/ui/icons";
+import type { CalendarSelection } from "@/lib/al-calendario/calendar-access";
+import { calendarFailureEffect } from "@/lib/al-calendario/calendar-failure";
 import {
   KIND_LABEL,
   KIND_TAG_CLASS,
   type CalendarAiDraft,
 } from "@/lib/al-calendario/calendar-kinds";
 import { calendarLinkLabel } from "@/lib/al-calendario/event-link";
-import { btnGhost, btnPrimary, inputClass } from "@/lib/ui/styles";
 
 const WELCOME =
   "Contame qué hay que cargar. Podés pegar un listado o ir dato por dato: si falta fecha u horario, te lo pregunto. Si hay un link, pegalo y lo cargo.";
@@ -53,27 +52,7 @@ function draftKey(d: CalendarAiDraft, idx: number) {
   return `${d.date}-${d.title}-${idx}`;
 }
 
-function IconSend({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="22"
-      height="22"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <path d="M12 20V5" />
-      <path d="M5 12 12 5 19 12" />
-    </svg>
-  );
-}
-
-function DraftCard({
+function DraftRow({
   draft,
   adding,
   busy,
@@ -85,67 +64,70 @@ function DraftCard({
   onAdd: () => void;
 }) {
   return (
-    <li className="rounded-md border border-[var(--border)]/80 bg-transparent p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span
-            className={`inline-flex rounded-full px-2 py-0.5 text-xs ${KIND_TAG_CLASS[draft.kind].selected}`}
-          >
-            {KIND_LABEL[draft.kind]}
-          </span>
-          <p className="mt-1.5 text-sm font-medium break-words text-[var(--foreground)]">
-            {draft.title}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--muted)]">
+    <li className="row items-start">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium break-words text-[var(--foreground)]">{draft.title}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[var(--muted)]">
+          <span>
             {formatDraftDate(draft.date)}
             {draft.startTime
               ? ` · ${draft.startTime}${draft.endTime ? `–${draft.endTime}` : ""}`
               : ""}
-          </p>
-          {draft.notes ? (
-            <p className="mt-1 text-sm text-[var(--muted)]">{draft.notes}</p>
-          ) : null}
-          {draft.link ? (
-            <a
-              href={draft.link}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="mt-1 block max-w-full min-w-0 break-all text-sm text-[var(--accent)] underline-offset-2 hover:underline"
-            >
-              {calendarLinkLabel(draft.link)}
-            </a>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onAdd}
-          className="shrink-0 rounded-md px-2.5 py-1.5 text-sm font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 disabled:opacity-50"
-        >
-          {adding ? <ButtonSpinner variant="muted" /> : "Agregar"}
-        </button>
+          </span>
+          <span className={`badge ${KIND_TAG_CLASS[draft.kind].selected}`}>
+            {KIND_LABEL[draft.kind]}
+          </span>
+        </p>
+        {draft.notes ? (
+          <p className="mt-1 text-[13px] break-words text-[var(--muted)]">{draft.notes}</p>
+        ) : null}
+        {draft.link ? (
+          <a
+            href={draft.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 block max-w-full min-w-0 break-all text-[13px] text-[var(--accent-text)] underline-offset-2 hover:underline"
+          >
+            {calendarLinkLabel(draft.link)}
+          </a>
+        ) : null}
       </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onAdd}
+        className="btn btn-secondary btn-sm shrink-0"
+      >
+        {adding ? <ButtonSpinner variant="muted" /> : null}
+        Agregar
+      </button>
     </li>
   );
 }
 
-export function EventAiPanel({
-  selection,blocked,onDenied,
+/**
+ * Chat de IA para cargar varios eventos. Devuelve el cuerpo y el pie
+ * para mostrarlos dentro del mismo panel del evento (sin apilar diálogos).
+ */
+export function useEventAiPanel({
+  selection,
+  blocked,
+  onDenied,
   active,
   contextDate,
   onBack,
   onSaved,
   onBusyChange,
 }: {
-  onDenied:(message:string)=>void;
-  selection:CalendarSelection;blocked:boolean;
+  onDenied: (message: string) => void;
+  selection: CalendarSelection;
+  blocked: boolean;
   active: boolean;
   contextDate: string;
   onBack: () => void;
   onSaved: () => void;
   onBusyChange: (busy: boolean) => void;
-}) {
+}): { body: ReactNode; footer: ReactNode } {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const reqIdRef = useRef(0);
@@ -177,7 +159,7 @@ export function EventAiPanel({
     setAddingKey(null);
     setError(null);
     onBusyChangeRef.current(false);
-    const t = window.setTimeout(() => inputRef.current?.focus(), 220);
+    const t = window.setTimeout(() => inputRef.current?.focus(), 30);
     return () => {
       window.clearTimeout(t);
       reqIdRef.current += 1;
@@ -188,7 +170,7 @@ export function EventAiPanel({
   useEffect(() => {
     if (!active) return;
     bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [active, messages, pending]);
+  }, [active, messages, pending, error]);
 
   function setBusy(next: boolean) {
     setPending(next);
@@ -212,15 +194,17 @@ export function EventAiPanel({
     };
     const history = [...messages, userMsg].filter((m) => m.id !== "welcome");
     setText("");
-    if (inputRef.current) {
-      inputRef.current.style.height = "auto";
-    }
+    if (inputRef.current) inputRef.current.style.height = "auto";
     setMessages((curr) => [...curr, userMsg]);
     const id = reqIdRef.current;
     setBusy(true);
     setError(null);
     try {
-      if(blocked){setBusy(false);setError("Elegí una agenda autorizada.");return;}
+      if (blocked) {
+        setBusy(false);
+        setError("Elegí una agenda autorizada.");
+        return;
+      }
       const r = await chatAlCalendarEventsAction({
         selection,
         contextDate,
@@ -234,7 +218,7 @@ export function EventAiPanel({
       setBusy(false);
       if (r && "error" in r) {
         setError(r.error);
-        if(calendarFailureEffect(r).blockMutations)onDenied(r.error);
+        if (calendarFailureEffect(r).blockMutations) onDenied(r.error);
         return;
       }
       setMessages((curr) => [
@@ -249,7 +233,7 @@ export function EventAiPanel({
     } catch {
       if (id !== reqIdRef.current) return;
       setBusy(false);
-      setError("No se pudo responder. Recargá la página e intentá de nuevo.");
+      setError("No se pudo responder. Recargá la página y probá de nuevo.");
     }
   }
 
@@ -263,15 +247,22 @@ export function EventAiPanel({
     setBusy(true);
     setError(null);
     try {
-      if(blocked||selection.kind==="all"){setError("Elegí una agenda autorizada.");setAddingKey(null);return;}
-      const areaSlug=selection.kind==="area"?selection.areaSlug:null;
-      const r = await createAlCalendarEventsFromAiAction(items.map(item=>({...toPayload(item),areaSlug})));
+      if (blocked || selection.kind === "all") {
+        setError("Elegí una agenda autorizada.");
+        setAddingKey(null);
+        setBusy(false);
+        return;
+      }
+      const areaSlug = selection.kind === "area" ? selection.areaSlug : null;
+      const r = await createAlCalendarEventsFromAiAction(
+        items.map((item) => ({ ...toPayload(item), areaSlug })),
+      );
       if (id !== reqIdRef.current) return;
       setAddingKey(null);
       setBusy(false);
       if (r && "error" in r) {
         setError(r.error);
-        if(calendarFailureEffect(r).blockMutations)onDenied(r.error);
+        if (calendarFailureEffect(r).blockMutations) onDenied(r.error);
         return;
       }
       if (key === "all" || items.length === drafts.length) {
@@ -281,16 +272,14 @@ export function EventAiPanel({
       const remove = new Set(items);
       setMessages((curr) =>
         curr.map((m) =>
-          m.events
-            ? { ...m, events: m.events.filter((d) => !remove.has(d)) }
-            : m,
+          m.events ? { ...m, events: m.events.filter((d) => !remove.has(d)) } : m,
         ),
       );
     } catch {
       if (id !== reqIdRef.current) return;
       setAddingKey(null);
       setBusy(false);
-      setError("No se pudo agregar. Recargá la página e intentá de nuevo.");
+      setError("No se pudo agregar. Recargá la página y probá de nuevo.");
     }
   }
 
@@ -300,15 +289,21 @@ export function EventAiPanel({
     void send();
   }
 
-  const busy = pending||blocked;
+  const busy = pending || blocked;
 
-  return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <p className="shrink-0 px-4 pt-4 text-xs font-medium tracking-wide text-[var(--muted)] uppercase sm:px-5">
-        IA
-      </p>
+  const body = (
+    <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={onBack}
+        className="back-link self-start disabled:opacity-50"
+      >
+        <IconArrowLeft size={14} />
+        Volver al formulario
+      </button>
       <div
-        className="flex max-h-[min(52dvh,24rem)] min-h-[min(42dvh,18rem)] flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-3 pb-3 sm:px-5"
+        className="flex flex-col gap-3"
         role="log"
         aria-live="polite"
         aria-label="Conversación"
@@ -316,57 +311,64 @@ export function EventAiPanel({
         {messages.map((msg) => (
           <div
             key={msg.id}
-            className={
-              msg.role === "user" ? "ml-10 self-end" : "mr-10 self-start"
-            }
+            className={msg.role === "user" ? "ml-8 self-end" : "mr-8 self-start"}
           >
             <p
-              className={
+              className={`rounded-lg px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap ${
                 msg.role === "user"
-                  ? "rounded-2xl rounded-br-md bg-[var(--accent)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--accent-fg)]"
-                  : "rounded-2xl rounded-bl-md bg-[var(--muted-bg)] px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)]"
-              }
+                  ? "bg-[var(--accent-bg)] text-[var(--foreground)]"
+                  : "bg-[var(--muted-bg)] text-[var(--foreground)]"
+              }`}
             >
               {msg.content}
             </p>
-            {msg.events && msg.events.length > 0 ? (
-              <ul className="mt-2 space-y-2">
-                {msg.events.map((draft, idx) => {
-                  const key = draftKey(draft, idx);
-                  return (
-                    <DraftCard
-                      key={key}
-                      draft={draft}
-                      adding={addingKey === key}
-                      busy={busy}
-                      onAdd={() => void addDrafts([draft], key)}
-                    />
-                  );
-                })}
-              </ul>
-            ) : null}
           </div>
         ))}
-        {pending ? (
-          <div className="mr-10 self-start" aria-label="Pensando">
-            <div className="inline-flex items-center rounded-2xl rounded-bl-md bg-[var(--muted-bg)] px-3 py-2.5">
-              <SuggestLoader />
-            </div>
-          </div>
+        {pending && addingKey === null ? (
+          <p className="flex items-center gap-2 self-start text-[13px] text-[var(--muted)]">
+            <ButtonSpinner variant="muted" />
+            Pensando…
+          </p>
         ) : null}
-        <div ref={bottomRef} />
       </div>
-
+      {drafts.length > 0 ? (
+        <section aria-label="Eventos para agregar">
+          <h3 className="mb-1.5 text-[13px] font-medium text-[var(--foreground)]">
+            {drafts.length === 1 ? "1 evento para agregar" : `${drafts.length} eventos para agregar`}
+          </h3>
+          <ul className="card row-list">
+            {drafts.map((draft, idx) => {
+              const key = draftKey(draft, idx);
+              return (
+                <DraftRow
+                  key={key}
+                  draft={draft}
+                  adding={addingKey === key}
+                  busy={busy}
+                  onAdd={() => void addDrafts([draft], key)}
+                />
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+      {blocked && !error ? (
+        <p className="field-help">
+          Para usar la IA elegí primero una agenda en el formulario.
+        </p>
+      ) : null}
       {error ? (
-        <p
-          className="mx-4 mt-1 rounded-md border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)] sm:mx-5"
-          role="alert"
-        >
+        <p className="banner banner-danger" role="alert">
           {error}
         </p>
       ) : null}
+      <div ref={bottomRef} />
+    </div>
+  );
 
-      <div className="flex shrink-0 items-end gap-2 px-4 pt-2 sm:px-5">
+  const footer = (
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex items-end gap-2">
         <label className="sr-only" htmlFor="cal-ai-chat-input">
           Mensaje
         </label>
@@ -382,41 +384,32 @@ export function EventAiPanel({
           rows={1}
           maxLength={40_000}
           disabled={busy}
-          placeholder="Escribí o pegá el listado…"
-          className={`${inputClass} h-auto max-h-[7.5rem] min-h-10 resize-none`}
+          placeholder="Escribí o pegá el listado"
+          className="textarea max-h-[7.5rem] min-h-[var(--control-h)] flex-1 resize-none"
         />
         <button
           type="button"
           disabled={busy || !text.trim()}
           onClick={() => void send()}
-          aria-label="Enviar"
-          className={`${btnPrimary} size-10 shrink-0 px-0`}
+          className={`btn shrink-0 ${drafts.length > 0 ? "btn-secondary" : "btn-primary"}`}
         >
-          <IconSend className="size-[22px] shrink-0" />
+          <IconSend />
+          Enviar
         </button>
       </div>
-
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-2 sm:px-5">
+      {drafts.length > 1 ? (
         <button
           type="button"
           disabled={busy}
-          onClick={onBack}
-          className={btnGhost}
+          onClick={() => void addDrafts(drafts, "all")}
+          className="btn btn-primary"
         >
-          Volver
+          {addingKey === "all" ? <ButtonSpinner variant="primary" /> : null}
+          Agregar todos ({drafts.length})
         </button>
-        {drafts.length > 0 ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void addDrafts(drafts, "all")}
-            className={btnPrimary}
-          >
-            {addingKey === "all" ? <ButtonSpinner variant="primary" /> : null}
-            {drafts.length === 1 ? "Agregar" : "Agregar todos"}
-          </button>
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
+
+  return { body, footer };
 }

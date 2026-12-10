@@ -11,7 +11,7 @@ import {
   type AccountsLastCreatedStored,
 } from "@/lib/accounts-last-created-storage";
 import { EmptyState } from "@/components/empty-state";
-import { btnPrimary, cardClass, sectionClass } from "@/lib/ui/styles";
+import { IconChevronRight, IconPlus } from "@/components/ui/icons";
 
 export type AccountsListRowProps = {
   id: string;
@@ -69,57 +69,69 @@ export function AccountsListSection({
     }
   }, [rows, pendingCreate]);
 
+  const query = q?.trim() ?? "";
+
   if (mergedRows.length === 0) {
     return (
-      <div className={`${cardClass} mt-6 overflow-hidden`}>
-        <EmptyState
-          title={q?.trim() ? "Sin coincidencias" : "Todavía no hay cuentas"}
-          description={
-            q?.trim()
-              ? "No hay cuentas que coincidan con la búsqueda."
-              : isAdmin
-                ? "Creá la primera para empezar a gestionar perfiles y redes."
-                : "Todavía no hay cuentas cargadas."
-          }
-          action={
-            isAdmin && !q?.trim() ? (
-              <PendingLink variant="primary" href="/accounts/new" className={btnPrimary}>
-                Crear primera cuenta
-              </PendingLink>
-            ) : null
-          }
-        />
+      <div className="card mt-3">
+        {query ? (
+          <EmptyState
+            title={`No hay cuentas que coincidan con «${query}»`}
+            description="Se busca en el nombre, el identificador y el contenido de cada cuenta."
+            action={
+              <Link href="/accounts" className="btn btn-secondary">
+                Limpiar búsqueda
+              </Link>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="Todavía no hay cuentas"
+            description={
+              isAdmin
+                ? "Acá va la documentación y las credenciales de las redes de cada área."
+                : "Cuando se cargue la documentación de las redes de un área, va a aparecer acá."
+            }
+            action={
+              isAdmin ? (
+                <PendingLink variant="primary" href="/accounts/new" className="btn btn-primary">
+                  <span className="inline-flex items-center gap-1.5">
+                    <IconPlus />
+                    Crear la primera cuenta
+                  </span>
+                </PendingLink>
+              ) : null
+            }
+          />
+        )}
       </div>
     );
   }
 
   return (
-    <ul className={`${sectionClass} mt-6`}>
-      {mergedRows.map((row, index) => {
-        const inner = (
-          <>
+    <ul className="card row-list mt-3">
+      {mergedRows.map((row) => {
+        const text = (
+          <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-[var(--foreground)]">
               {row.name}
             </span>
-            <span className="mt-0.5 block truncate font-mono text-xs text-[var(--muted)]">
-              {row.slug}
-            </span>
-          </>
+            <span className="block truncate text-xs text-[var(--muted)]">{row.slug}</span>
+          </span>
         );
-        const pad = `block px-4 py-3 ${index < mergedRows.length - 1 ? "border-b border-[var(--border)]/60" : ""}`;
         return (
           <li key={row.id}>
             {canTabla ? (
               <Link
                 href={`/accounts/tabla/${row.id}`}
-                prefetch
-                className={`${pad} outline-none transition-colors hover:bg-[var(--muted-bg)]/40 focus-visible:bg-[var(--muted-bg)]/40`}
-                aria-label={`Abrir vista tabular de ${row.name}`}
+                className="row outline-none focus-visible:bg-[var(--muted-bg)]"
+                aria-label={`Abrir la cuenta ${row.name}`}
               >
-                {inner}
+                {text}
+                <IconChevronRight className="shrink-0 text-[var(--muted)]" />
               </Link>
             ) : (
-              <div className={pad}>{inner}</div>
+              <div className="row">{text}</div>
             )}
           </li>
         );

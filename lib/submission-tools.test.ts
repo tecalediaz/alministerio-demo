@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exportSubmissionsCsv, parseSubmissionFilters, nextEmailAttempt, buildUltramailPayload, isSubmissionId } from "./submission-tools";
+import { exportSubmissionsCsv, parseSubmissionFilters, nextEmailAttempt, buildSubmissionNoticeEmail, isSubmissionId } from "./submission-tools";
 
 test("receipt routes reject malformed UUIDs before querying PostgreSQL", () => {
   assert.equal(isSubmissionId("f".repeat(36)), false);
@@ -49,12 +49,13 @@ test("transient errors get only three delayed retries; configuration errors stop
   assert.equal(nextEmailAttempt(1, false, now), null);
 });
 
-test("Ultramail payload contains an authenticated link and escaped metadata, not answers", () => {
-  const payload = buildUltramailPayload({ id: "uno", areaSlug: "ninez", tramiteTitle: '<img src=x onerror="x">', createdAt: new Date("2026-09-28T12:00:00Z") }, "area@example.org", { templateId: "template", senderId: "sender", appUrl: "https://al.example.org" });
-  assert.equal(payload.to, "area@example.org");
-  assert.equal(payload.variables.url_resultado, "https://al.example.org/areas/ninez/solicitudes/uno");
-  assert.ok(payload.variables.tramite.includes("&lt;img"));
-  assert.equal("answers" in payload.variables, false);
+test("submission notice links to the panel, escapes metadata and leaves out answers", () => {
+  const email = buildSubmissionNoticeEmail({ id: "uno", areaSlug: "ninez", tramiteTitle: '<img src=x onerror="x">', createdAt: new Date("2026-09-28T12:00:00Z") }, { appUrl: "https://al.example.org", areaName: "Niñez" });
+  assert.ok(email.html.includes("https://al.example.org/areas/ninez/solicitudes/uno"));
+  assert.ok(email.text.includes("https://al.example.org/areas/ninez/solicitudes/uno"));
+  assert.ok(email.html.includes("&lt;img"));
+  assert.equal(email.html.includes("<img"), false);
+  assert.ok(email.subject.startsWith("Nueva solicitud:"));
 });
 
 test("CSV displays multiple selection labels from historical options", () => {

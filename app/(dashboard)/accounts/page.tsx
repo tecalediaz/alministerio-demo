@@ -1,16 +1,17 @@
-
-import { PendingLink } from "@/components/pending-link";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AccountsListSection } from "./accounts-list-section";
 import { listSocialAccountDocsForPage } from "@/app/actions/social-account-docs";
+import { PageHeader } from "@/components/page-header";
+import { PendingLink } from "@/components/pending-link";
+import { IconPlus } from "@/components/ui/icons";
+import { ShortLabel } from "@/components/ui/label";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   canAccessAccountsDataTable,
   canManageSocialAccountDocs,
 } from "@/lib/auth/roles";
 import { getSession } from "@/lib/auth/session";
-import { PageHeader } from "@/components/page-header";
-import { btnPrimary, btnSecondary, inputClass } from "@/lib/ui/styles";
+import { AccountsListSection } from "./accounts-list-section";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export default async function AccountsPage({
   if (!session) redirect("/login");
 
   const { q } = await searchParams;
+  const query = q?.trim() ?? "";
   const rows = await listSocialAccountDocsForPage(q);
   const listRows = rows.map((r) => ({
     id: r.id,
@@ -33,46 +35,32 @@ export default async function AccountsPage({
   const isAdmin = canManageSocialAccountDocs(session);
   const canTabla = canAccessAccountsDataTable(session);
 
+  const count = listRows.length;
+  const description = query
+    ? `${count} ${count === 1 ? "resultado" : "resultados"} para «${query}»`
+    : count > 0
+      ? `${count} ${count === 1 ? "cuenta" : "cuentas"}`
+      : undefined;
+
   return (
     <div>
       <PageHeader
         title="Cuentas"
+        description={description}
         actions={
           canTabla || isAdmin ? (
             <>
               {canTabla ? (
-                <PendingLink href="/accounts/tabla" prefetch className={btnSecondary}>
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="size-4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden
-                  >
-                    <path d="M3 6h18M3 12h18M3 18h18" />
-                    <path d="M8 6v12M16 12v6" />
-                  </svg>
-                  Vista tabular
+                <PendingLink href="/accounts/tabla" prefetch className="btn btn-secondary">
+                  <ShortLabel long="Ver todas en tabla" short="Tabla" />
                 </PendingLink>
               ) : null}
               {isAdmin ? (
-                <PendingLink variant="primary" href="/accounts/new" className={btnPrimary}>
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="size-4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2.5}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                  Nueva cuenta
+                <PendingLink variant="primary" href="/accounts/new" className="btn btn-primary">
+                  <span className="inline-flex items-center gap-1.5">
+                    <IconPlus />
+                    <ShortLabel long="Nueva cuenta" short="Nueva" />
+                  </span>
                 </PendingLink>
               ) : null}
             </>
@@ -80,58 +68,25 @@ export default async function AccountsPage({
         }
       />
 
-      <form
-        method="get"
-        className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center"
-        role="search"
-      >
-        <label className="sr-only" htmlFor="accounts-search">
-          Buscar cuentas
-        </label>
-        <div className="relative max-w-md flex-1">
-          <svg
-            viewBox="0 0 24 24"
-            className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.35-4.35" />
-          </svg>
-          <input
-            id="accounts-search"
-            name="q"
-            type="search"
-            defaultValue={q ?? ""}
-            placeholder="Buscar por nombre, slug o contenido…"
-            className={`${inputClass} pl-9`}
-          />
-        </div>
-        <div className="flex gap-2">
-          <button type="submit" className={btnSecondary}>
-            Buscar
-          </button>
-          {q ? (
-            <Link
-              href="/accounts"
-              className="inline-flex h-10 items-center rounded-full px-4 text-sm text-[var(--muted)] transition hover:text-[var(--foreground)]"
-            >
-              Limpiar
-            </Link>
-          ) : null}
-        </div>
+      <form method="get" role="search" className="toolbar mt-4">
+        <SearchInput
+          name="q"
+          defaultValue={q ?? ""}
+          placeholder="Buscar por nombre, identificador o contenido"
+          aria-label="Buscar cuentas por nombre, identificador o contenido"
+          className="min-w-0 flex-1 sm:max-w-md"
+        />
+        <button type="submit" className="btn btn-secondary">
+          Buscar
+        </button>
+        {query ? (
+          <Link href="/accounts" className="btn btn-ghost">
+            Limpiar
+          </Link>
+        ) : null}
       </form>
 
-      <AccountsListSection
-        rows={listRows}
-        q={q}
-        isAdmin={isAdmin}
-        canTabla={canTabla}
-      />
+      <AccountsListSection rows={listRows} q={q} isAdmin={isAdmin} canTabla={canTabla} />
     </div>
   );
 }

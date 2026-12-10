@@ -4,7 +4,8 @@ import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { connectMetaPagesAction, setMetaPageAccountAction } from "@/app/actions/meta";
 import { PendingLabel } from "@/components/button-spinner";
 import { Select, type SelectOption } from "@/components/select";
-import { btnPrimary, cardClass, inputClass, labelClass } from "@/lib/ui/styles";
+import { EmptyState } from "@/components/empty-state";
+import { Field } from "@/components/ui/field";
 
 export type ConnectionPage = { pageId: string; name: string; igUsername: string | null; accountId: string | null };
 export type ConnectionAccount = { id: string; name: string };
@@ -24,6 +25,7 @@ function unmatchedText(summary: ConnectSummary): string {
 function PageRow({ page, options }: { page: ConnectionPage; options: SelectOption[] }) {
   const [accountId, setAccountId] = useState(page.accountId ?? "");
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
   const [saving, startSaving] = useTransition();
 
   function choose(next: string) {
@@ -31,10 +33,12 @@ function PageRow({ page, options }: { page: ConnectionPage; options: SelectOptio
     const previous = accountId;
     setAccountId(next);
     setError("");
+    setWarning("");
     startSaving(async () => {
       try {
         const result = await setMetaPageAccountAction({ pageId: page.pageId, accountId: next || null });
         if ("error" in result) { setAccountId(previous); setError(result.error); }
+        else if (result.warning) setWarning(result.warning);
       } catch {
         setAccountId(previous);
         setError("No pudimos guardar la asociación. Intentá de nuevo.");
@@ -42,15 +46,16 @@ function PageRow({ page, options }: { page: ConnectionPage; options: SelectOptio
     });
   }
 
-  return <tr className="border-t border-[var(--border)]">
-    <td className="px-4 py-3 align-top sm:px-5">
+  return <tr>
+    <td>
       <p className="font-medium">{page.name}</p>
-      {!accountId && <p className="mt-1 text-xs text-[var(--muted)]">Sus mensajes no entran hasta asociarla a una cuenta.</p>}
+      {!accountId && <p className="mt-0.5 text-xs text-[var(--warning)]">No recibe mensajes hasta asociarla a una cuenta. Mientras tanto quedan solo en Meta.</p>}
     </td>
-    <td className="px-4 py-3 align-top">{page.igUsername ? `@${page.igUsername}` : <span className="text-[var(--muted)]">Sin Instagram</span>}</td>
-    <td className="min-w-56 px-4 py-3 align-top sm:pr-5">
-      <Select options={options} value={accountId} onChange={choose} aria-label={`Cuenta de ${page.name}`} pending={saving} size="sm" />
-      {error && <p role="alert" className="mt-1 text-xs text-[var(--destructive)]">{error}</p>}
+    <td data-label="Instagram">{page.igUsername ? `@${page.igUsername}` : <span className="text-[var(--muted)]">Sin Instagram</span>}</td>
+    <td data-label="Cuenta" className="sm:w-64">
+      <Select options={options} value={accountId} onChange={choose} aria-label={`Cuenta de ${page.name}`} pending={saving} size="sm" className="max-sm:mt-1" />
+      {error && <p role="alert" className="field-error">{error}</p>}
+      {warning && <p role="status" className="mt-1 text-xs text-[var(--warning)]">{warning}</p>}
     </td>
   </tr>;
 }
@@ -84,36 +89,40 @@ export function ConnectionPanel({ pages, accounts }: { pages: ConnectionPage[]; 
     });
   }
 
-  return <div className="space-y-5">
-    <form onSubmit={connect} autoComplete="off" className={`${cardClass} grid gap-3 p-4 sm:p-5`}>
-      <label className={labelClass}>Token del usuario del sistema
-        <input name="token" type="password" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-          className={`${inputClass} mt-1`} minLength={20} maxLength={2000} required readOnly={connecting} />
-      </label>
-      <div><button type="submit" className={btnPrimary} disabled={connecting}><PendingLabel pending={connecting} idle="Conectar Páginas" busyLabel="Conectando…" /></button></div>
-      {error && <p role="alert" className="text-sm text-[var(--destructive)]">{error}</p>}
-      {summary && <div role="status" className="space-y-1 text-sm">
-        <p>{connectedText(summary.connected)} {unmatchedText(summary)}</p>
-        {summary.subscribeErrors.length > 0 && <>
-          <p className="text-[var(--destructive)]">No se pudieron suscribir a los mensajes:</p>
-          <ul className="list-disc pl-5 text-[var(--destructive)]">{summary.subscribeErrors.map((item, index) => <li key={index}>{item}</li>)}</ul>
-        </>}
-        {summary.instagramWarnings.map((item, index) => <p key={index} className="text-[var(--destructive)]">{item}</p>)}
-      </div>}
+  const hasWarnings = summary ? summary.subscribeErrors.length > 0 || summary.instagramWarnings.length > 0 || summary.unmatched > 0 || summary.connected === 0 : false;
+
+  return <div className="space-y-4">
+    <form onSubmit={connect} autoComplete="off" className="card max-w-3xl">
+      <div className="card-body grid gap-3">
+        <Field label="Token del usuario del sistema" htmlFor="meta-token" help="Se usa una sola vez para leer las páginas; no queda a la vista después de conectar.">
+          <input id="meta-token" name="token" type="password" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            className="input" minLength={20} maxLength={2000} required readOnly={connecting} />
+        </Field>
+        <div><button type="submit" className="btn btn-primary" disabled={connecting}><PendingLabel pending={connecting} idle="Conectar páginas" busyLabel="Conectando…" /></button></div>
+        {error && <p role="alert" className="banner banner-danger">{error}</p>}
+        {summary && <div role="status" className={`banner flex-col gap-1 ${hasWarnings ? "banner-warning" : "banner-success"}`}>
+          <p>{connectedText(summary.connected)} {unmatchedText(summary)}</p>
+          {summary.subscribeErrors.length > 0 && <>
+            <p className="font-medium">No se pudieron suscribir a los mensajes:</p>
+            <ul className="list-disc pl-5">{summary.subscribeErrors.map((item, index) => <li key={index}>{item}</li>)}</ul>
+          </>}
+          {summary.instagramWarnings.map((item, index) => <p key={index}>{item}</p>)}
+        </div>}
+      </div>
     </form>
 
-    <section className={`${cardClass} overflow-hidden`} aria-labelledby="paginas-meta">
-      <h2 id="paginas-meta" className="px-4 py-3 text-lg font-semibold sm:px-5">Páginas</h2>
-      {pages.length ? <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-          <thead><tr className="border-t border-[var(--border)] text-xs text-[var(--muted)]">
-            <th className="px-4 py-2 font-medium sm:px-5">Página</th>
-            <th className="px-4 py-2 font-medium">Instagram</th>
-            <th className="px-4 py-2 font-medium sm:pr-5">Cuenta</th>
+    <section className="space-y-2" aria-labelledby="paginas-meta">
+      <h2 id="paginas-meta" className="section-title">Páginas conectadas</h2>
+      {pages.length ? <div className="table-wrap">
+        <table className="data-table stack-sm">
+          <thead><tr>
+            <th>Página</th>
+            <th>Instagram</th>
+            <th>Cuenta</th>
           </tr></thead>
           <tbody>{pages.map((page) => <PageRow key={`${page.pageId}:${page.accountId ?? ""}`} page={page} options={options} />)}</tbody>
         </table>
-      </div> : <p className="px-4 pb-4 text-sm text-[var(--muted)] sm:px-5">Todavía no hay Páginas conectadas.</p>}
+      </div> : <div className="card"><EmptyState title="Todavía no hay páginas conectadas" description="Pegá el token del usuario del sistema y tocá Conectar páginas. Después asociá cada página a su cuenta." /></div>}
     </section>
   </div>;
 }

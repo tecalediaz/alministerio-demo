@@ -12,8 +12,8 @@ export { SESSION_COOKIE, verifySessionToken };
 
 const COOKIE = SESSION_COOKIE;
 
-/** Días por defecto que permanece válida la sesión (cookie + JWT). Antes: 7. */
-const DEFAULT_SESSION_DAYS = 30;
+/** Días por defecto que permanece válida la sesión (cookie + JWT). Antes: 30. `SESSION_MAX_AGE_DAYS` la cambia. */
+const DEFAULT_SESSION_DAYS = 14;
 const MAX_SESSION_DAYS = 365;
 
 function readSessionTtlSeconds(): number {

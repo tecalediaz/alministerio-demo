@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAllAreasWhatsappText, buildAreaWhatsappText, canMoveMessageStatus, messageFilterStatuses, parseScreenshotExtraction, resolveWhatsappDraft } from "./workflow";
+import { buildAllAreasWhatsappText, buildAreaWhatsappText, canMoveMessageStatus, messageFilterStatuses, nextStatusForReply, parseScreenshotExtraction, resolveWhatsappDraft } from "./workflow";
 
 test("WhatsApp agrupa consultas sin exponer cuenta, usuario ni red", () => {
   const text = buildAreaWhatsappText("Deportes", [
@@ -47,4 +47,13 @@ test("pendientes reúne consultas nuevas, derivadas y listas para responder", ()
   assert.deepEqual(messageFilterStatuses("pending"), ["new", "sent_to_area", "ready_to_reply"]);
   assert.deepEqual(messageFilterStatuses("responded"), ["responded"]);
   assert.equal(messageFilterStatuses("all"), null);
+});
+
+test("borrar o cambiar la respuesta de un caso enviado no lo reabre", () => {
+  assert.equal(nextStatusForReply("responded", null), "responded");
+  assert.equal(nextStatusForReply("responded", "Otra respuesta"), "responded");
+  assert.equal(nextStatusForReply("new", "Respuesta"), "ready_to_reply");
+  assert.equal(nextStatusForReply("sent_to_area", "Respuesta"), "ready_to_reply");
+  assert.equal(nextStatusForReply("ready_to_reply", "  "), "new");
+  assert.equal(nextStatusForReply("sent_to_area", null), "sent_to_area");
 });

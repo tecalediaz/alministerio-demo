@@ -8,12 +8,11 @@ import {buildCalendarMutationQuery,buildCalendarBatchQuery} from '@/lib/al-calen
 import {executeCalendarQuery} from '@/lib/al-calendario/calendar-transport';
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { monthRangeUtc } from "@/lib/al-calendario/dates";
 import {
-  allDayEndInstant,
-  allDayStartInstant,
-  monthRangeUtc,
-  zonedDateTimeToInstant,
-} from "@/lib/al-calendario/dates";
+  resolveCalendarEventTimes,
+  resolveEventAllDay,
+} from "@/lib/al-calendario/event-input";
 import {
   listAlCalendarEventsInRange,
   searchAlCalendarEvents,
@@ -21,7 +20,6 @@ import {
 } from "@/lib/al-calendario/calendar-data";
 import {
   CALENDAR_EVENT_KINDS,
-  isAllDayKind,
   type CalendarEventKind,
 } from "@/lib/al-calendario/calendar-kinds";
 import {
@@ -115,41 +113,25 @@ const createManualSchema = z.object({
   description: z.string().max(8000).optional().nullable(),
   link: z.string().trim().max(2000).optional().nullable(),
   kind: z.enum(CALENDAR_EVENT_KINDS),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  startTime: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .optional()
-    .nullable(),
-  endTime: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .optional()
-    .nullable(),
+  /** Explícito en la carga manual y al editar; si falta (lotes de IA) se deduce del tipo. */
+  allDay: z.boolean().optional().nullable(),
+  // El formato real (fecha y hora existentes) se valida en resolveCalendarEventTimes,
+  // para devolver el error junto al campo en vez de "Datos inválidos".
+  startDate: z.string().max(20),
+  startTime: z.string().max(10).optional().nullable(),
+  endTime: z.string().max(10).optional().nullable(),
 });
 
-function instantFromManual(
-  data: z.infer<typeof createManualSchema>,
-  allDay: boolean,
-): {
-  startsAt: Date;
-  endsAt: Date | null;
-} {
-  if (allDay) {
-    return {
-      startsAt: allDayStartInstant(data.startDate),
-      endsAt: allDayEndInstant(data.startDate),
-    };
-  }
-  if (!data.startTime) {
-    throw new Error("start-required");
-  }
-  return {
-    startsAt: zonedDateTimeToInstant(`${data.startDate}T${data.startTime}`),
-    endsAt: data.endTime
-      ? zonedDateTimeToInstant(`${data.startDate}T${data.endTime}`)
-      : null,
-  };
+function eventTimes(data: z.infer<typeof createManualSchema>) {
+  const kind = data.kind as CalendarEventKind;
+  const allDay = resolveEventAllDay(kind, data.allDay);
+  const times = resolveCalendarEventTimes({
+    startDate: data.startDate,
+    startTime: data.startTime,
+    endTime: data.endTime,
+    allDay,
+  });
+  return { kind, allDay, times };
 }
 
 export async function createAlCalendarEventAction(
@@ -164,23 +146,9 @@ export async function createAlCalendarEventAction(
   const linkParsed = calendarLinkFromInput(parsed.data.link);
   if (linkParsed.error) return { error: linkParsed.error };
 
-  const kind = parsed.data.kind as CalendarEventKind;
-  const allDay = isAllDayKind(kind);
-  let startsAt: Date;
-  let endsAt: Date | null;
-  try {
-    const x = instantFromManual(parsed.data, allDay);
-    startsAt = x.startsAt;
-    endsAt = x.endsAt;
-    if (endsAt && endsAt.getTime() < startsAt.getTime()) {
-      return { error: "La hora de fin debe ser posterior al inicio" };
-    }
-  } catch (e) {
-    if (e instanceof Error && e.message === "start-required") {
-      return { error: "La hora de inicio es obligatoria" };
-    }
-    return { error: "Fechas inválidas" };
-  }
+  const { kind, allDay, times } = eventTimes(parsed.data);
+  if (!times.ok) return { error: times.error, code: "invalid", field: times.field };
+  const { startsAt, endsAt } = times;
   const areas=await loadAreaOptions();
   if(!canEditCalendarScope(r.session,parsed.data.areaSlug,areas))return {error:"No tenés permiso para esa agenda.",code:"forbidden"};
   const id=randomUUID();
@@ -222,36 +190,25 @@ export async function createAlCalendarEventsFromAiAction(
   }[] = [];
 
   for (const item of parsed.data) {
-    const kind = item.kind as CalendarEventKind;
-    const allDay = isAllDayKind(kind);
-    try {
-      const x = instantFromManual(item, allDay);
-      if (x.endsAt && x.endsAt.getTime() < x.startsAt.getTime()) {
-        return { error: "La hora de fin debe ser posterior al inicio" };
-      }
-      const desc = item.description?.trim();
-      const linkParsed = calendarLinkFromInput(item.link);
-      if (linkParsed.error) return { error: linkParsed.error };
-      if(!canEditCalendarScope(r.session,item.areaSlug,areas))return {error:"No tenés permiso para una de las agendas.",code:"forbidden"};
-      rows.push({
-        areaSlug:item.areaSlug,
-        title: item.title.trim(),
-        description: desc ? desc : null,
-        link: linkParsed.link,
-        startsAt: x.startsAt,
-        endsAt: x.endsAt,
-        allDay,
-        kind,
-        source: "AI_ACCEPTED",
-        createdByUserId: r.session.sub,
-        updatedAt: now,
-      });
-    } catch (e) {
-      if (e instanceof Error && e.message === "start-required") {
-        return { error: "La hora de inicio es obligatoria" };
-      }
-      return { error: "Fechas inválidas" };
-    }
+    const { kind, allDay, times: x } = eventTimes(item);
+    if (!x.ok) return { error: `${item.title.trim()}: ${x.error}`, code: "invalid" };
+    const desc = item.description?.trim();
+    const linkParsed = calendarLinkFromInput(item.link);
+    if (linkParsed.error) return { error: linkParsed.error };
+    if(!canEditCalendarScope(r.session,item.areaSlug,areas))return {error:"No tenés permiso para una de las agendas.",code:"forbidden"};
+    rows.push({
+      areaSlug:item.areaSlug,
+      title: item.title.trim(),
+      description: desc ? desc : null,
+      link: linkParsed.link,
+      startsAt: x.startsAt,
+      endsAt: x.endsAt,
+      allDay,
+      kind,
+      source: "AI_ACCEPTED",
+      createdByUserId: r.session.sub,
+      updatedAt: now,
+    });
   }
 
   try {
@@ -281,23 +238,9 @@ export async function updateAlCalendarEventAction(
   const linkParsed = calendarLinkFromInput(parsed.data.link);
   if (linkParsed.error) return { error: linkParsed.error };
 
-  const kind = parsed.data.kind as CalendarEventKind;
-  const allDay = isAllDayKind(kind);
-  let startsAt: Date;
-  let endsAt: Date | null;
-  try {
-    const x = instantFromManual(parsed.data, allDay);
-    startsAt = x.startsAt;
-    endsAt = x.endsAt;
-    if (endsAt && endsAt.getTime() < startsAt.getTime()) {
-      return { error: "La hora de fin debe ser posterior al inicio" };
-    }
-  } catch (e) {
-    if (e instanceof Error && e.message === "start-required") {
-      return { error: "La hora de inicio es obligatoria" };
-    }
-    return { error: "Fechas inválidas" };
-  }
+  const { kind, allDay, times } = eventTimes(parsed.data);
+  if (!times.ok) return { error: times.error, code: "invalid", field: times.field };
+  const { startsAt, endsAt } = times;
 
   const areas=await loadAreaOptions();
   if(!canEditCalendarScope(r.session,parsed.data.areaSlug,areas))return {error:"No tenés permiso para esa agenda.",code:"forbidden"};

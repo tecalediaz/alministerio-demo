@@ -72,6 +72,22 @@ export const users = pgTable("users", {
   accessVersion: integer("access_version").notNull().default(1),
 });
 
+/** Enlaces de recuperación de contraseña (migración 0085). Se guarda solo el hash del token; un uso, vence en 1 h. */
+export const passwordResetTokens = pgTable(
+  "password_reset_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("password_reset_tokens_user_idx").on(t.userId)],
+);
+
 /** Documentación operativa de cuentas de redes (Cuentas). */
 export const socialAccountDocs = pgTable(
   "social_account_docs",

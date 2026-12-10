@@ -44,16 +44,19 @@ test("area landing page points to its sole membership or area selector", () => {
 
 test("area navigation denies team tools and unassigned private results", () => {
   const responsible = session("area", [{ areaSlug: "deportes", canManageTramites: true, canManageContent: true }]);
-  for (const path of ["/accounts", "/difusion", "/gestiones", "/acreditacion", "/users", "/areas/ninez/solicitudes/id", "/areas/deportes/solicitudes/id", "/tramites/nuevo", "/pagina/tramites", "/pagina/destacados", "/pagina/programas", "/tramites", "/organizacion", "/unknown"]) {
+  for (const path of ["/accounts", "/difusion", "/gestiones", "/acreditacion", "/users", "/areas/ninez/solicitudes/id", "/areas/ninez/solicitudes", "/tramites/nuevo", "/pagina/tramites", "/pagina/destacados", "/pagina/programas", "/tramites", "/organizacion", "/unknown"]) {
     assert.equal(sessionMayAccessPath(responsible, path), false, path);
   }
+  // Excepción: consulta de solicitudes de sus áreas.
+  assert.equal(sessionMayAccessPath(responsible, "/areas/deportes/solicitudes"), true);
+  assert.equal(sessionMayAccessPath(responsible, "/areas/deportes/solicitudes/id"), true);
 });
 
 test("trámite results and historical detail require the assigned area, including for Comunicación", () => {
   for (const role of ["area", "general"] as const) {
     const assigned = session(role, [{ areaSlug: "deportes", canManageTramites: false }]);
     for (const suffix of ["tramites/003be327-1a78-4aac-809c-399cf1e54cba", "solicitudes/003be327-1a78-4aac-809c-399cf1e54cba"]) {
-      assert.equal(sessionMayAccessPath(assigned, `/areas/deportes/${suffix}`), false);
+      assert.equal(sessionMayAccessPath(assigned, `/areas/deportes/${suffix}`), suffix.startsWith("solicitudes/"));
       assert.equal(sessionMayAccessPath(assigned, `/areas/ninez/${suffix}`), false);
       assert.equal(sessionMayAccessPath(session(role), `/areas/deportes/${suffix}`), false);
       assert.equal(sessionMayAccessPath(session("admin"), `/areas/deportes/${suffix}`), true);
@@ -64,7 +67,8 @@ test("trámite results and historical detail require the assigned area, includin
 
 test("login returns only to an authorized internal destination", () => {
   const responsible = session("area", [{ areaSlug: "deportes", canManageTramites: false }]);
-  assert.equal(safeSessionNextPath(responsible, "/areas/deportes/solicitudes/id?desde=correo"), "/");
+  assert.equal(safeSessionNextPath(responsible, "/areas/deportes/solicitudes/id?desde=correo"), "/areas/deportes/solicitudes/id?desde=correo");
+  assert.equal(safeSessionNextPath(responsible, "/areas/ninez/solicitudes/id"), "/");
   for (const path of ["https://evil.example", "//evil.example", "/\\evil.example", "/%2f%2fevil.example", "/areas/ninez", "/login"]) {
     assert.equal(safeSessionNextPath(responsible, path), "/", path);
   }
@@ -107,11 +111,13 @@ test("Comunicación only accesses home, calendar and assigned areas", () => {
   for (const path of ["/", "/al-calendario"]) {
     assert.equal(sessionMayAccessPath(communication, path), true, path);
   }
-  for (const path of ["/accounts", "/accounts/new", "/accounts/tabla", "/mensajes", "/difusion", "/gestiones", "/tramites/nuevo", "/acreditacion", "/users", "/avisos", "/areas", "/areas/deportes/solicitudes/id", "/areas/ninez/solicitudes/id", "/pagina/tramites", "/pagina/destacados", "/pagina/programas", "/organizacion", "/unknown"]) {
+  for (const path of ["/accounts", "/accounts/new", "/accounts/tabla", "/mensajes", "/difusion", "/gestiones", "/tramites/nuevo", "/acreditacion", "/users", "/avisos", "/areas", "/areas/ninez/solicitudes/id", "/pagina/tramites", "/pagina/destacados", "/pagina/programas", "/organizacion", "/unknown"]) {
     assert.equal(sessionMayAccessPath(communication, path), false, path);
     assert.equal(safeSessionNextPath(communication, path), "/", path);
   }
   assert.equal(canManageAreaTramites(communication, "deportes", catalog), false);
+  // Consulta de solicitudes de sus áreas asignadas, igual que un responsable.
+  assert.equal(sessionMayAccessPath(communication, "/areas/deportes/solicitudes/id"), true);
 });
 
 test("Redes y sistemas accesses all operational sections and areas, without user administration", () => {

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { canManageSocialAccountDocs } from "@/lib/auth/roles";
@@ -15,17 +14,9 @@ export default async function NewAccountPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <Link
-        href="/accounts"
-        className="text-sm text-[var(--muted)] hover:text-[var(--accent)]"
-      >
-        ← Cuentas
-      </Link>
-      <PageHeader className="mt-4" title="Nueva cuenta" />
-      <div className="mt-10">
-        <NewAccountForm />
-      </div>
+    <div>
+      <PageHeader title="Nueva cuenta" backHref="/accounts" backLabel="Cuentas" />
+      <NewAccountForm />
     </div>
   );
 }

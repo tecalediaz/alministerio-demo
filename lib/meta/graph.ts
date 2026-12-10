@@ -120,6 +120,18 @@ export async function subscribePageToMessages(fetchImpl: FetchLike, pageId: stri
   return { ok: true, data: true };
 }
 
+/** Deja de recibir los avisos de la Página (por ejemplo, si queda sin cuenta asociada). */
+export async function unsubscribePageFromMessages(fetchImpl: FetchLike, pageId: string, pageToken: string): Promise<GraphResult<true>> {
+  const res = await graphRequest<{ success?: boolean }>(fetchImpl, {
+    method: "DELETE",
+    path: `${encodeURIComponent(pageId)}/subscribed_apps`,
+    token: pageToken,
+  });
+  if (!res.ok) return res;
+  if (res.data.success !== true) return { ok: false, code: null, message: "Meta no confirmó la baja de la suscripción" };
+  return { ok: true, data: true };
+}
+
 export async function sendInstagramMessage(
   fetchImpl: FetchLike,
   pageId: string,

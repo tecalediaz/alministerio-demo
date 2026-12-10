@@ -1,13 +1,12 @@
-import { isDemoMode } from "@/lib/demo/mode";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { PendingLink } from "@/components/pending-link";
 import { AreaCatalogList } from "@/components/areas/area-catalog-list";
-import { getDb } from "@/db";
 import { canManageAreaCatalog, remainingSuggestions } from "@/lib/areas/catalog";
-import { createAreaStore } from "@/lib/areas/store";
+import { loadAreaRecords } from "@/lib/areas/runtime";
 import { getSession } from "@/lib/auth/session";
-import { btnPrimary } from "@/lib/ui/styles";
+import { IconPlus } from "@/components/ui/icons";
+import { ShortLabel } from "@/components/ui/label";
 
 export const dynamic = "force-dynamic";
 
@@ -16,18 +15,25 @@ export default async function AreasCatalogPage() {
   if (!session) redirect("/login");
   if (!canManageAreaCatalog(session.roleSlug)) redirect("/");
 
-  const store = createAreaStore(getDb());
-  const areas = await store.listAreas();
-  // Las sugerencias nombran áreas reales; la demo trabaja solo con áreas inventadas.
-  const suggestions = isDemoMode() ? [] : remainingSuggestions(new Set(areas.map((area) => area.slug)));
+  // Misma lectura (cacheada por pedido) que usa el layout: no se vuelven a pedir las áreas.
+  const areas = await loadAreaRecords();
+  const suggestions = remainingSuggestions(new Set(areas.map((area) => area.slug)));
 
   return (
-    <div className="w-full pb-12">
+    <div className="w-full space-y-4 pb-12">
       <PageHeader
         title="Áreas"
+        description={
+          areas.length === 0
+            ? "Todavía no cargaste ninguna"
+            : areas.length === 1
+              ? "1 área en el catálogo del sitio"
+              : `${areas.length} áreas en el catálogo del sitio`
+        }
         actions={
-          <PendingLink href="/organizacion/nueva" className={btnPrimary}>
-            Nueva área
+          <PendingLink href="/organizacion/nueva" className="btn btn-primary">
+            <IconPlus />
+            <ShortLabel long="Nueva área" short="Nueva" />
           </PendingLink>
         }
       />

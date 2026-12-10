@@ -4,6 +4,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import type { SessionPayload } from "@/lib/auth/session";
 import { canAccessAcreditacion, canAccessGestiones, canAccessTramites } from "@/lib/auth/roles";
 import { isPaginaWebPath, parsePaginaSection } from "@/lib/pagina-web";
+import { areaSubmissionsPathSlug, canViewAreaSubmissions } from "@/lib/area-submissions-access";
 
 function stripPathQuery(pathname: string): string {
   const raw = pathname.split("?")[0] || "/";
@@ -68,6 +69,9 @@ export function sessionMayAccessPath(
 ): boolean {
   if (!session) return false;
   const path = stripPathQuery(pathname);
+  // Excepción a Página Web: consulta de solicitudes de las áreas asignadas.
+  const submissionsArea = areaSubmissionsPathSlug(path);
+  if (submissionsArea !== null) return hasPermission(session, "route.areas") && canViewAreaSubmissions(session, submissionsArea);
   if (isPaginaWebPath(path) && session.roleSlug !== "admin") return false;
   if(path==="/sedes")return session.roleSlug==="admin";
   if (path === "/pagina" || path === "/pagina/sede") return sessionOpensPagina(session);

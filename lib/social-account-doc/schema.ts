@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeProfileUrl } from "./profile-url";
 
 export const socialAccountHighlightSchema = z.object({
   label: z.string(),
@@ -61,6 +62,45 @@ export const structuredSocialAccountDocSchema = z.object({
   contacts: z.array(socialAccountContactSchema).optional(),
   hashtags: z.array(z.string()).optional(),
 });
+
+const PLATFORM_NAME: Record<z.infer<typeof socialNetworkSchema>["platform"], string> = {
+  INSTAGRAM: "Instagram",
+  FACEBOOK: "Facebook",
+  X: "X",
+  TIKTOK: "TikTok",
+};
+
+/**
+ * Red tal como llega del navegador al guardar. No trae la contraseña guardada:
+ * `newPassword` es una contraseña nueva; `passwordRef` pide conservar la que ya estaba.
+ * El enlace del perfil solo se acepta con `https://` o `http://` (la lectura sigue siendo laxa
+ * para no romper documentos viejos).
+ */
+export const socialNetworkInputSchema = z
+  .object({
+    platform: socialNetworkSchema.shape.platform,
+    username: z.string().optional(),
+    profileUrl: z.string().optional(),
+    notes: z.string().optional(),
+    passwordRef: z.string().max(64).optional(),
+    newPassword: z.string().max(500).optional(),
+  })
+  .superRefine((network, ctx) => {
+    const url = network.profileUrl?.trim();
+    if (url && !isSafeProfileUrl(url)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["profileUrl"],
+        message: `El enlace del perfil de ${PLATFORM_NAME[network.platform]} tiene que empezar con https:// o http://.`,
+      });
+    }
+  });
+
+export const structuredSocialAccountDocInputSchema = structuredSocialAccountDocSchema.extend({
+  socialNetworks: z.array(socialNetworkInputSchema).optional(),
+});
+
+export type StructuredSocialAccountDocInput = z.infer<typeof structuredSocialAccountDocInputSchema>;
 
 export type StructuredSocialAccountDoc = z.infer<
   typeof structuredSocialAccountDocSchema

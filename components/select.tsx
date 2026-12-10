@@ -39,8 +39,8 @@ type SelectProps = {
 };
 
 const SIZE_TRIGGER: Record<SelectSize, string> = {
-  md: "min-h-10 px-4 py-2 text-sm rounded-full",
-  sm: "min-h-9 px-3 py-1.5 text-xs rounded-full",
+  md: "h-[var(--control-h)] px-2.5 text-sm rounded-md",
+  sm: "h-[var(--control-h-sm)] px-2 text-[13px] rounded-md",
 };
 
 const SIZE_OPTION: Record<SelectSize, string> = {
@@ -263,7 +263,7 @@ export function Select({
     if (pending) setOpen(false);
   }, [pending]);
 
-  const triggerCls = `flex w-full min-w-0 items-center justify-between gap-2 border border-[var(--border)] bg-[var(--card)] text-left text-[var(--foreground)] outline-none transition-[background-color,opacity] duration-200 [transition-timing-function:var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-60 ${SIZE_TRIGGER[size]}`;
+  const triggerCls = `flex w-full min-w-0 items-center justify-between gap-2 border border-[var(--border)] bg-[var(--card)] text-left text-[var(--foreground)] hover:border-[color-mix(in_srgb,var(--border)_60%,var(--muted))] disabled:cursor-not-allowed disabled:opacity-60 ${SIZE_TRIGGER[size]}`;
 
   return (
     <div className={`min-w-0 ${className}`.trim()}>
@@ -323,7 +323,7 @@ export function Select({
                 zIndex: 120,
               }}
               data-al-menu=""
-              className="overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--card)] p-1 shadow-lg outline-none"
+              className="overflow-y-auto overscroll-contain rounded-lg border border-[var(--border)] bg-[var(--card)] p-1 shadow-[var(--shadow-md)] outline-none"
             >
               {options.map((opt, i) => {
                 const isSel = opt.value === current;

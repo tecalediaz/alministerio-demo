@@ -11,6 +11,7 @@ import { getSession } from "@/lib/auth/session";
 import { parseUserAccess } from "@/lib/auth/user-access-input";
 import { loadAreaOptions } from "@/lib/areas/runtime";
 import { persistUserAccess, deleteUserWithAdminProtection } from "@/lib/auth/user-access-store";
+import { sendAccountApprovedEmail } from "@/lib/auth/account-emails";
 
 async function requireUsersManage() {
   const s = await getSession();
@@ -57,7 +58,7 @@ const pendingUserSchema = z.object({
 
 export async function approveUserRegistrationAction(
   formData: FormData,
-): Promise<{ error?: string; ok?: true }> {
+): Promise<{ error?: string; ok?: true; emailed?: boolean }> {
   const session = await requireUsersManage();
   const parsed = pendingUserSchema.safeParse({
     userId: formData.get("userId"),
@@ -74,7 +75,20 @@ export async function approveUserRegistrationAction(
   }
 
   revalidatePath("/users");
-  return { ok: true };
+
+  // El aviso por correo no frena la aprobación: si falla, se informa y listo.
+  let emailed = false;
+  try {
+    const [approved] = await getDb()
+      .select({ email: users.email, displayName: users.displayName })
+      .from(users)
+      .where(eq(users.id, parsed.data.userId))
+      .limit(1);
+    if (approved) emailed = await sendAccountApprovedEmail(approved.email, approved.displayName);
+  } catch {
+    emailed = false;
+  }
+  return { ok: true, emailed };
 }
 
 export async function rejectUserRegistrationAction(

@@ -6,32 +6,26 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--background)] px-4 pt-[calc(2.5rem+env(safe-area-inset-top,0px))] pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
-      <Link
-        href="/"
-        className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-        aria-label="Alministerio"
-      >
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--background)] px-4 pt-[calc(1.25rem+env(safe-area-inset-top,0px))] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
+      <Link href="/" className="rounded-md" aria-label="AlMinisterio, inicio">
         <img
           src="/logo.svg"
-          alt="Alministerio"
+          alt=""
           width={280}
           height={38}
-          className="h-9 w-auto max-w-[min(100vw-2rem,16rem)] dark:hidden"
+          className="h-7 w-auto dark:hidden"
           decoding="async"
         />
         <img
           src="/Logo-dark.svg"
-          alt="Alministerio"
+          alt=""
           width={280}
           height={38}
-          className="hidden h-9 w-auto max-w-[min(100vw-2rem,16rem)] dark:block"
+          className="hidden h-7 w-auto dark:block"
           decoding="async"
         />
       </Link>
-      <div className="glass relative mt-8 w-full max-w-sm rounded-2xl p-6 shadow-sm sm:p-7">
-        {children}
-      </div>
+      <main className="card mt-5 w-full max-w-sm p-4 sm:mt-6 sm:p-6">{children}</main>
     </div>
   );
 }

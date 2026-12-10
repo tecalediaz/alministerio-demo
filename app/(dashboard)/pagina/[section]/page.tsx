@@ -1,4 +1,4 @@
-import {notFound,redirect} from 'next/navigation';
+import {notFound,redirect,unstable_rethrow} from 'next/navigation';
 import {getSession} from '@/lib/auth/session';
 import {canManageAreaContent} from '@/lib/auth/area-access';
 import {loadAreaRecords} from '@/lib/areas/runtime';
@@ -25,7 +25,6 @@ import {
   resolvePaginaLocation,
   scopeParam,
   sedeExitHref,
-  visiblePaginaTabs,
   type PaginaSection,
 } from '@/lib/pagina-web';
 
@@ -50,7 +49,6 @@ export default async function PaginaWebPage({
  const current=`/pagina/${sectionRaw}${area?`?area=${encodeURIComponent(area)}`:''}`;
  if(canonical!==current)redirect(canonical);
 
- const tabs=visiblePaginaTabs(session,location.scope,areas);
  const options=paginaScopeOptions(session,areas);
  const showSelector=location.section!=='programas';
  const scope=scopeParam(location.scope);
@@ -85,12 +83,14 @@ export default async function PaginaWebPage({
    content=<ProgramasList programas={await listProgramasForAdmin()} canDelete={canDeletePrograma(session)} scopeParam={scope}/>;
   }else notFound();
  }catch(error){
-  console.error('Pagina web load',error);
-  content=<p role="alert" className="text-[var(--destructive)]">No pudimos cargar esta sección. Intentá nuevamente.</p>;
+  // notFound()/redirect() se comunican con errores: hay que dejarlos pasar.
+  unstable_rethrow(error);
+  console.error('Pagina web load',error instanceof Error?error.message:error);
+  content=<p role="alert" className="banner banner-danger">No pudimos cargar esta sección. Intentá nuevamente.</p>;
  }
 
  return <div className={`${location.section==='destacados'?'mx-auto max-w-5xl':''} space-y-6 pb-12`}>
-  <PaginaWebHeader title={title} section={location.section as PaginaSection} scopeParam={scope} tabs={tabs} scopeOptions={options} showSelector={showSelector} actions={actions}/>
+  <PaginaWebHeader title={title} section={location.section as PaginaSection} scopeParam={scope} scopeOptions={options} showSelector={showSelector} actions={actions}/>
   {content}
  </div>;
 }

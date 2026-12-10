@@ -1,20 +1,34 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, useTransition, type ClipboardEvent, type DragEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ClipboardEvent, type DragEvent, type FormEvent } from "react";
 import { createMessageAction, extractMessageScreenshotAction } from "@/app/actions/messages";
 import { PendingLabel } from "@/components/button-spinner";
+import { Dialog } from "@/components/ui/dialog";
+import { useUnsavedGuard } from "@/components/use-unsaved-guard";
+import { IconImage, IconSparkle } from "@/components/ui/icons";
 import { type MessagePlatform } from "@/lib/messages/workflow";
-import { btnPrimary, btnSecondary, inputClass, labelClass, textareaClass } from "@/lib/ui/styles";
 
-import { MessageErrorDialog } from "./message-error-dialog";
-
-export type MessageAccount = { id: string; name: string; platforms: MessagePlatform[] };
+export type MessageAccount = { id: string; slug: string; name: string; platforms: MessagePlatform[] };
 export const platformLabels: Record<MessagePlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", X: "X", TIKTOK: "TikTok" };
 
+/** Red social del caso: una opción por red configurada en la cuenta. */
+export function PlatformPicker({ platforms, value, onChange }: { platforms: MessagePlatform[]; value: string; onChange: (value: MessagePlatform) => void }) {
+  return <fieldset className="min-w-0">
+    <legend className="field-label">Red social</legend>
+    {platforms.length ? <div className="flex flex-wrap gap-1.5">{platforms.map((platform) => {
+      const active = value === platform;
+      return <button key={platform} type="button" aria-pressed={active} onClick={() => onChange(platform)}
+        className={`btn btn-secondary ${active ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent-text)]" : ""}`}>{platformLabels[platform]}</button>;
+    })}</div> : <p className="text-[13px] text-[var(--muted)]">Configurá una red en Cuentas para cargar mensajes.</p>}
+  </fieldset>;
+}
+
+/** Panel "Agregar mensaje" de un área. Se monta al abrir, así cada alta empieza en blanco. */
 export function InlineMessageForm({ account, onCreated, onCancel }: {
   account: MessageAccount; onCreated: (id: string) => void; onCancel: () => void;
 }) {
+  const formId = useId();
   const [platform, setPlatform] = useState<MessagePlatform | "">(account.platforms.length === 1 ? account.platforms[0] : "");
   const [username, setUsername] = useState("");
   const [message, setMessage] = useState("");
@@ -42,6 +56,7 @@ export function InlineMessageForm({ account, onCreated, onCancel }: {
     }
     setScreenshot(file);
     setNotice("");
+    setError("");
   }
 
   function onPaste(event: ClipboardEvent<HTMLFormElement>) {
@@ -70,6 +85,7 @@ export function InlineMessageForm({ account, onCreated, onCancel }: {
 
   function readScreenshot() {
     if (!screenshot) return;
+    setError("");
     startReading(async () => {
       try {
       const form = new FormData(); form.set("screenshot", screenshot);
@@ -94,6 +110,7 @@ export function InlineMessageForm({ account, onCreated, onCancel }: {
     form.set("socialUsername", username);
     form.set("originalMessage", message);
     if (screenshot) form.set("screenshot", screenshot);
+    setError("");
     startSaving(async () => {
       try {
       const result = await createMessageAction(form);
@@ -106,40 +123,62 @@ export function InlineMessageForm({ account, onCreated, onCancel }: {
     });
   }
 
-  return <form onSubmit={submit} onPaste={onPaste} onDragOver={onDragOver} onDragLeave={() => setDragging(false)} onDrop={onDrop}
-    className={`grid gap-4 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4 ${dragging ? "ring-2 ring-[var(--accent)]" : ""}`}>
-    <div className="grid gap-4 sm:grid-cols-2">
-      <fieldset className="min-w-0"><legend className="text-xs font-medium">Red social</legend>
-        {account.platforms.length ? <div className="mt-2 flex flex-wrap gap-2">{account.platforms.map((value) => <button key={value} type="button" aria-pressed={platform === value}
-          onClick={() => setPlatform(value)} className={`${platform === value ? btnPrimary : btnSecondary} border border-[var(--border)]`}>{platformLabels[value]}</button>)}</div>
-          : <p className="mt-2 text-sm text-[var(--muted)]">Configurá una red en Cuentas para cargar mensajes.</p>}
-      </fieldset>
-      <label className={labelClass}>Usuario o nombre visible<input className={`${inputClass} mt-1`} value={username} onChange={(event) => setUsername(event.target.value)} maxLength={200} placeholder="@usuario o nombre" required /></label>
-    </div>
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-    <label className={`${labelClass} flex min-w-0 flex-col`}>Mensaje<textarea className={`${textareaClass} mt-1 min-h-28 flex-1`} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={10000} placeholder="Pegá la consulta tal como llegó…" required /></label>
-    <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(event) => chooseScreenshot(event.target.files?.[0] ?? null)} />
-    <div className="min-w-0">
-    <p className={`${labelClass} mb-1 hidden lg:block`}>Captura</p>
-    {screenshot ? <div className="space-y-3">
-      {preview && <div className="overflow-hidden rounded-2xl border border-[var(--border)]"><Image src={preview} alt="Vista previa de la captura" width={900} height={1200} unoptimized className="max-h-64 w-full object-contain" /></div>}
-      <div className="flex flex-wrap gap-2"><button type="button" className={btnSecondary} onClick={readScreenshot} disabled={reading}><PendingLabel pending={reading} idle="Leer con IA" busyLabel="Leyendo…" variant="muted" /></button>
-        <button type="button" className={btnSecondary} onClick={chooseFile}>Cambiar imagen</button><button type="button" className={btnSecondary} onClick={() => setScreenshot(null)}>Quitar</button></div>
-    </div> : <>
-      <button type="button" className={`${btnSecondary} lg:hidden`} onClick={chooseFile}>Agregar captura</button>
-      <button type="button" onClick={chooseFile}
-        className={`hidden min-h-28 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-5 text-center text-sm transition-colors lg:flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${dragging ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--accent)]/5"}`}>
-        <svg className="size-6 text-[var(--muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.5" /><path d="m21 15-5-5L5 21" /></svg>
-        <span className="font-medium">Arrastrá una captura o hacé clic para agregar</span>
-        <span className="text-xs text-[var(--muted)]">JPG, PNG o WebP · Hasta 4 MB</span>
-      </button>
+  const busy = saving || reading;
+  // Lo escrito, la captura y lo que leyó la IA no se pierden al cerrar sin querer.
+  const { guard, dialog } = useUnsavedGuard(!saving && Boolean(username.trim() || message.trim() || screenshot));
+  const cancel = () => guard(onCancel);
+  const missing = !account.platforms.length ? "" : !platform ? "Elegí la red social para guardar." : "";
+
+  return <Dialog
+    open
+    variant="panel"
+    onClose={cancel}
+    busy={busy}
+    title="Agregar mensaje"
+    description={account.name}
+    initialFocus="input[name=socialUsername]"
+    footer={<>
+      <button type="button" className="btn btn-secondary" disabled={busy} onClick={cancel}>Cancelar</button>
+      <button type="submit" form={formId} className="btn btn-primary" disabled={busy || !platform || !username.trim() || !message.trim()}><PendingLabel pending={saving} idle="Guardar mensaje" busyLabel="Guardando…" /></button>
     </>}
-    </div>
-    </div>
-    {error && <MessageErrorDialog error={error} onClose={() => setError("")} />}
-    {reading && <p role="status" className="text-sm text-[var(--muted)]">La IA está analizando los últimos mensajes. Puede tardar hasta dos minutos.</p>}
-    {notice && <p role="status" className="text-sm text-[var(--muted)]">{notice}</p>}
-    <div className="flex flex-wrap justify-end gap-2"><button type="button" className={btnSecondary} onClick={onCancel}>Cancelar</button>
-      <button type="submit" className={btnPrimary} disabled={saving || reading || !platform || !username.trim() || !message.trim()}><PendingLabel pending={saving} idle="Guardar mensaje" busyLabel="Guardando…" /></button></div>
-  </form>;
+  >
+    <form id={formId} onSubmit={submit} onPaste={onPaste} onDragOver={onDragOver} onDragLeave={() => setDragging(false)} onDrop={onDrop} className="grid gap-4">
+      {error && <p role="alert" className="banner banner-danger">{error}</p>}
+      <div>
+        <PlatformPicker platforms={account.platforms} value={platform} onChange={setPlatform} />
+        {missing && <p className="field-help">{missing}</p>}
+      </div>
+      <div>
+        <label htmlFor={`${formId}-user`} className="field-label">Usuario o nombre visible</label>
+        <input id={`${formId}-user`} name="socialUsername" className="input" value={username} onChange={(event) => setUsername(event.target.value)} maxLength={200} placeholder="@usuario o nombre" required />
+      </div>
+      <div>
+        <label htmlFor={`${formId}-message`} className="field-label">Mensaje</label>
+        <textarea id={`${formId}-message`} name="originalMessage" className="textarea min-h-32" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={10000} placeholder="Pegá la consulta tal como llegó…" required />
+      </div>
+      <div className="min-w-0">
+        <p className="field-label">Captura <span className="font-normal text-[var(--muted)]">(opcional)</span></p>
+        <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(event) => chooseScreenshot(event.target.files?.[0] ?? null)} />
+        {screenshot ? <div className="grid gap-2">
+          {preview && <div className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--background)]"><Image src={preview} alt="Vista previa de la captura" width={900} height={1200} unoptimized className="max-h-56 w-full object-contain" /></div>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={readScreenshot} disabled={busy}>{!reading && <IconSparkle />}<PendingLabel pending={reading} idle="Leer con IA" busyLabel="Leyendo…" variant="muted" /></button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={chooseFile}><span className="label-long">Cambiar imagen</span><span className="label-short">Cambiar</span></button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setScreenshot(null); setNotice(""); }}>Quitar</button>
+          </div>
+          {reading && <p role="status" className="field-help">La IA está leyendo la captura. Puede tardar hasta dos minutos.</p>}
+          {notice && !reading && <p role="status" className="banner banner-info">{notice}</p>}
+        </div> : <>
+          <button type="button" onClick={chooseFile}
+            className={`flex w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed px-3 py-4 text-center text-[13px] ${dragging ? "border-[var(--accent)] bg-[var(--accent-bg)]" : "border-[var(--border)] hover:bg-[var(--muted-bg)]"}`}>
+            <IconImage size={20} className="text-[var(--muted)]" />
+            <span className="font-medium"><span className="label-long">Arrastrá, pegá o elegí una captura</span><span className="label-short">Elegí o pegá una captura</span></span>
+            <span className="text-xs text-[var(--muted)]">JPG, PNG o WebP, hasta 4 MB</span>
+          </button>
+          <p className="field-help">Con la captura cargada, &quot;Leer con IA&quot; completa los datos por vos.</p>
+        </>}
+      </div>
+    </form>
+    {dialog}
+  </Dialog>;
 }

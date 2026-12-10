@@ -1,13 +1,11 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
-import { PendingLink } from "@/components/pending-link";
 import { AreaCatalogForm } from "@/components/areas/area-catalog-form";
 import { getDb } from "@/db";
 import { AREA_SUGGESTIONS, canManageAreaCatalog } from "@/lib/areas/catalog";
 import { createAreaStore } from "@/lib/areas/store";
 import { getSession } from "@/lib/auth/session";
 import { r2Configured } from "@/lib/r2";
-import { btnSecondary } from "@/lib/ui/styles";
 
 export const dynamic = "force-dynamic";
 
@@ -30,14 +28,11 @@ export default async function NuevaAreaPage({
   }
 
   return (
-    <div className="w-full pb-12">
+    <div className="w-full space-y-4">
       <PageHeader
         title="Nueva área"
-        actions={
-          <PendingLink href="/organizacion" className={btnSecondary}>
-            Volver
-          </PendingLink>
-        }
+        backHref="/organizacion"
+        backLabel="Áreas"
       />
       <AreaCatalogForm
         accounts={accounts}

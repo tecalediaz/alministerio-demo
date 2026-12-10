@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export type MetaMessageEvent = {
   platform: "INSTAGRAM" | "FACEBOOK";
@@ -12,10 +12,18 @@ export type MetaMessageEvent = {
   sentAt: Date;
 };
 
+/** Compara dos secretos en tiempo constante: los hashes SHA-256 miden siempre lo mismo. */
+function sameSecret(received: string, expected: string): boolean {
+  const a = createHash("sha256").update(received, "utf8").digest();
+  const b = createHash("sha256").update(expected, "utf8").digest();
+  return timingSafeEqual(a, b);
+}
+
 /** Respuesta al pedido de verificación de Meta: el desafío si el valor coincide, si no `null`. */
 export function verifyChallenge(params: URLSearchParams, expected: string): string | null {
   const challenge = params.get("hub.challenge");
-  if (!expected || params.get("hub.mode") !== "subscribe" || params.get("hub.verify_token") !== expected || !challenge) {
+  const token = params.get("hub.verify_token");
+  if (!expected || params.get("hub.mode") !== "subscribe" || token === null || !sameSecret(token, expected) || !challenge) {
     return null;
   }
   return challenge;

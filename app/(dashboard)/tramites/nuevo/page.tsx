@@ -1,6 +1,3 @@
-
-import { PendingLink } from "@/components/pending-link";
-import { btnSecondary } from "@/lib/ui/styles";
 import { PageHeader } from "@/components/page-header";
 import { TramiteEditor } from "@/components/tramites/tramite-editor";
 import { canAccessTramites } from "@/lib/auth/roles";
@@ -28,11 +25,9 @@ export default async function NuevoTramitePage({searchParams}:{searchParams:Prom
   const backHref = area ? paginaHref("tramites", {kind:"area", slug:area}) : paginaHrefForSection(session, "tramites", areas);
 
   return (
-    <div className="w-full pb-12">
-      <PageHeader title="Nuevo trámite" actions={<PendingLink href={backHref} className={btnSecondary}>Volver</PendingLink>} />
-      <div className="mt-8">
-        <TramiteEditor storageReady={r2Configured()} areaOptions={areaOptions} />
-      </div>
+    <div className="space-y-4">
+      <PageHeader title="Nuevo trámite" backHref={backHref} />
+      <TramiteEditor storageReady={r2Configured()} areaOptions={areaOptions} cancelHref={backHref} />
     </div>
   );
 }

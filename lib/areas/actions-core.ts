@@ -51,7 +51,7 @@ export async function deleteAreaCatalog(
   actor: { roleSlug: string },
   id: string,
   deps: { store: AreaStore },
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; coverKey: string | null } | { ok: false; error: string }> {
   if (!canManageAreaCatalog(actor.roleSlug)) {
     return { ok: false, error: DENIED_ERROR };
   }
@@ -66,5 +66,6 @@ export async function deleteAreaCatalog(
   if (!decision.ok) return decision;
 
   await deps.store.deleteArea(id);
-  return { ok: true };
+  // La portada se borra del almacenamiento después, fuera de la base.
+  return { ok: true, coverKey: found.area.coverKey };
 }

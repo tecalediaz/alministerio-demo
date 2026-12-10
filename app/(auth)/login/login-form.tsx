@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useId, useState } from "react";
 import type { ActionState } from "@/app/actions/auth";
 import { PendingLabel } from "@/components/button-spinner";
 import { PasswordInput } from "@/components/password-input";
-import { btnPrimary, inputClass, labelClass } from "@/lib/ui/styles";
+import { Field } from "@/components/ui/field";
 import { PendingDuplicateNotice } from "../pending-duplicate-notice";
 
 export function LoginForm({
@@ -32,22 +33,16 @@ export function LoginForm({
   }, [state]);
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="next" value={nextPath ?? ""} />
       {state.pendingDuplicate ? (
         <PendingDuplicateNotice />
       ) : state.error ? (
-        <p
-          role="alert"
-          className="rounded-md bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]"
-        >
+        <p role="alert" className="banner banner-danger">
           {state.error}
         </p>
       ) : null}
-      <div>
-        <label htmlFor={emailId} className={labelClass}>
-          Email
-        </label>
+      <Field label="Email" htmlFor={emailId}>
         <input
           id={emailId}
           name="email"
@@ -57,9 +52,9 @@ export function LoginForm({
           spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={`mt-1.5 ${inputClass}`}
+          className="input"
         />
-      </div>
+      </Field>
       <div key={passwordMountKey}>
         <PasswordInput
           name="password"
@@ -67,8 +62,16 @@ export function LoginForm({
           required
           autoComplete="current-password"
         />
+        <p className="mt-1 text-right text-[13px]">
+          <Link
+            href="/recuperar"
+            className="rounded-sm text-[var(--accent-text)] underline-offset-2 hover:underline"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </p>
       </div>
-      <button type="submit" disabled={pending} className={`${btnPrimary} w-full`}>
+      <button type="submit" disabled={pending} className="btn btn-primary mt-1 w-full">
         <PendingLabel pending={pending} idle="Entrar" busyLabel="Entrando…" variant="primary" />
       </button>
     </form>

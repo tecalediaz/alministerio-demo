@@ -39,7 +39,9 @@ export function getPool(connectionString: string) {
   const pool = new Pool({
     connectionString: target.connectionString,
     max: 1,
-    idleTimeoutMillis: 1_000,
+    // En el 6543 (modo transacción) una conexión ociosa no ocupa un proceso de
+    // Postgres. 10 s alcanzan para que los clics seguidos no vuelvan a abrir TCP/TLS.
+    idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 8_000,
     allowExitOnIdle: true,
     ssl: target.local ? undefined : { rejectUnauthorized: false },

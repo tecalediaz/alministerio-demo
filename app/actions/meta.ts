@@ -5,12 +5,13 @@ import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getSession } from "@/lib/auth/session";
 import { echoOfUncertainSend, instagramSendBlock, sendFailureNotice } from "@/lib/meta/cases";
-import { listSystemUserPages, sendInstagramMessage, subscribePageToMessages } from "@/lib/meta/graph";
+import { listSystemUserPages, sendInstagramMessage, subscribePageToMessages, unsubscribePageFromMessages } from "@/lib/meta/graph";
 import { matchPageToAccount, type AccountForMatch } from "@/lib/meta/match";
 import {
   acquireSendLock,
   deleteMetaConversation,
   getCaseForSend,
+  getMetaPageEncryptedToken,
   getMetaThread,
   listMetaPagesForAdmin,
   listUnattributedOutboundSince,
@@ -100,6 +101,7 @@ export async function connectMetaPagesAction(
   const pages = listed.data;
 
   let unmatched: number;
+  const associated = new Set<string>();
   try {
     const accounts = await accountsForMatch();
     await upsertMetaPages(
@@ -109,16 +111,24 @@ export async function connectMetaPagesAction(
     // Una Página que ya tenía cuenta la conserva aunque no se haya podido asociar sola.
     const connectedIds = new Set(pages.map((page) => page.pageId));
     const saved = await listMetaPagesForAdmin();
+    for (const page of saved) if (connectedIds.has(page.pageId) && page.accountId !== null) associated.add(page.pageId);
     unmatched = saved.filter((page) => connectedIds.has(page.pageId) && page.accountId === null).length;
   } catch (err) {
     console.error("meta-conexion", { error: errorName(err) });
     return { error: "No pudimos guardar las Páginas. Intentá de nuevo." };
   }
 
+  // Solo reciben avisos las Páginas con cuenta: un mensaje de una Página sin cuenta no tendría dónde guardarse
+  // y Meta no lo reenvía. Se queda en la bandeja de Meta hasta asociarla (al asociarla se suscribe).
   const subscribeErrors: string[] = [];
   for (const page of pages) {
-    const subscribed = await subscribePageToMessages(fetch, page.pageId, page.pageToken);
-    if (!subscribed.ok) subscribeErrors.push(`${page.name}: ${withoutSecret(withoutSecret(subscribed.message, page.pageToken), token)}`);
+    if (associated.has(page.pageId)) {
+      const subscribed = await subscribePageToMessages(fetch, page.pageId, page.pageToken);
+      if (!subscribed.ok) subscribeErrors.push(`${page.name}: ${withoutSecret(withoutSecret(subscribed.message, page.pageToken), token)}`);
+    } else {
+      const unsubscribed = await unsubscribePageFromMessages(fetch, page.pageId, page.pageToken);
+      if (!unsubscribed.ok) console.error("meta-conexion", { paso: "baja-suscripcion", code: unsubscribed.code });
+    }
   }
 
   const instagramWarnings = pages
@@ -129,10 +139,14 @@ export async function connectMetaPagesAction(
   return { ok: true, connected: pages.length, unmatched, subscribeErrors, instagramWarnings };
 }
 
+/**
+ * Asocia la Página a una cuenta y la suscribe a los mensajes; sin cuenta, la da de baja.
+ * Si la asociación se guardó pero Meta no respondió, se avisa con `warning`.
+ */
 export async function setMetaPageAccountAction(input: {
   pageId: string;
   accountId: string | null;
-}): Promise<{ ok: true } | { error: string }> {
+}): Promise<{ ok: true; warning?: string } | { error: string }> {
   const session = await metaConnectSession();
   if (!session) return { error: "Sin permiso." };
   const pageId = typeof input?.pageId === "string" ? input.pageId : "";
@@ -148,7 +162,31 @@ export async function setMetaPageAccountAction(input: {
   }
   if (!saved) return { error: "La cuenta elegida no existe. Actualizá la página." };
   revalidatePath("/mensajes/conexion");
-  return { ok: true };
+  const warning = await syncPageSubscription(pageId, accountId !== null);
+  return warning ? { ok: true, warning } : { ok: true };
+}
+
+/** Suscribe o da de baja la Página según tenga cuenta. Devuelve un aviso para mostrar si Meta no lo confirmó. */
+async function syncPageSubscription(pageId: string, subscribe: boolean): Promise<string | undefined> {
+  let pageToken: string;
+  try {
+    const encrypted = await getMetaPageEncryptedToken(pageId);
+    if (!encrypted) return undefined;
+    pageToken = decryptSecret(encrypted, tokenKeyFromEnv());
+  } catch (err) {
+    console.error("meta-conexion", { paso: "token-pagina", error: errorName(err) });
+    return subscribe ? "Se guardó la cuenta, pero no se pudo leer el token de la Página para recibir sus mensajes. Volvé a conectar las Páginas." : undefined;
+  }
+  const result = subscribe
+    ? await subscribePageToMessages(fetch, pageId, pageToken)
+    : await unsubscribePageFromMessages(fetch, pageId, pageToken);
+  if (result.ok) return undefined;
+  const reason = withoutSecret(result.message, pageToken);
+  if (!subscribe) {
+    console.error("meta-conexion", { paso: "baja-suscripcion", code: result.code });
+    return undefined;
+  }
+  return `Se guardó la cuenta, pero Meta no confirmó la suscripción a los mensajes (${reason}). Volvé a conectar las Páginas.`;
 }
 
 const TOKEN_UNREADABLE = "No se pudo leer el token de la Página. Un admin tiene que volver a conectar las Páginas.";

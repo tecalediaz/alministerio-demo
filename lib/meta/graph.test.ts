@@ -6,6 +6,7 @@ import {
   lookupParticipantName,
   sendInstagramMessage,
   subscribePageToMessages,
+  unsubscribePageFromMessages,
   type FetchLike,
 } from "./graph";
 
@@ -114,6 +115,17 @@ test("suscribe la Página solo a messages y message_echoes", async () => {
   assert.equal(url.pathname, "/v26.0/109/subscribed_apps");
   assert.equal(url.searchParams.get("subscribed_fields"), "messages,message_echoes");
   assert.equal(calls[0].headers.Authorization, "Bearer pt-109");
+});
+
+test("da de baja la suscripción de la Página", async () => {
+  const { fetchImpl, calls } = fakeFetch(() => json({ success: true }));
+  const r = await unsubscribePageFromMessages(fetchImpl, "109", "pt-109");
+  assert.deepEqual(r, { ok: true, data: true });
+  assert.equal(calls[0].method, "DELETE");
+  assert.equal(new URL(calls[0].url).pathname, "/v26.0/109/subscribed_apps");
+  assert.equal(calls[0].headers.Authorization, "Bearer pt-109");
+  const failed = await unsubscribePageFromMessages(fakeFetch(() => json({ success: false })).fetchImpl, "109", "pt-109");
+  assert.equal(failed.ok, false);
 });
 
 test("envía el mensaje de Instagram y devuelve su id", async () => {

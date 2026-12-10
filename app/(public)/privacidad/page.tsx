@@ -12,12 +12,11 @@ export const metadata: Metadata = {
   description: `Qué hace el ${ORGANISMO} con los mensajes y comentarios que recibe en sus redes sociales.`,
 };
 
-const h2 = "mt-12 scroll-mt-8 text-xl font-semibold tracking-tight text-[var(--foreground)]";
-const p = "mt-4 text-pretty leading-relaxed";
-const list = "mt-4 list-disc space-y-2 pl-5 leading-relaxed marker:text-[var(--border)]";
+const h2 = "mt-8 scroll-mt-6 text-base font-semibold text-[var(--foreground)]";
+const p = "mt-2 text-pretty";
+const list = "mt-2 list-disc space-y-1.5 pl-5 marker:text-[var(--muted)]";
 const strong = "font-semibold text-[var(--foreground)]";
-const link =
-  "rounded-sm font-medium text-[var(--accent)] underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] break-all";
+const link = "rounded-sm font-medium text-[var(--accent-text)] underline underline-offset-2 break-all";
 
 function Correo() {
   return (
@@ -29,13 +28,13 @@ function Correo() {
 
 export default function PrivacidadPage() {
   return (
-    <article className="mx-auto w-full max-w-5xl px-5 pt-10 sm:px-8 sm:pt-16">
-      <div className="max-w-[68ch] text-[var(--muted)]">
-        <h1 className="text-balance text-4xl font-semibold leading-[1.1] tracking-tight text-[var(--foreground)] sm:text-5xl">
+    <article className="mx-auto w-full max-w-4xl px-4 pt-8 sm:px-6 sm:pt-12">
+      <div className="max-w-[70ch] text-[15px] leading-relaxed text-[var(--muted)]">
+        <h1 className="text-xl font-semibold leading-snug text-[var(--foreground)]">
           Política de privacidad
         </h1>
-        <p className="mt-4 text-lg">Atención por mensajes y comentarios en redes sociales</p>
-        <p className="mt-1 text-sm">Última actualización: {PRIVACIDAD_ACTUALIZADA}</p>
+        <p className="mt-1">Atención por mensajes y comentarios en redes sociales</p>
+        <p className="mt-1 text-[13px]">Última actualización: {PRIVACIDAD_ACTUALIZADA}</p>
 
         <h2 className={h2}>Quién es responsable</h2>
         <p className={p}>
@@ -103,9 +102,10 @@ export default function PrivacidadPage() {
             propias políticas de privacidad.
           </li>
           <li>
-            <span className={strong}>Corrección de redacción.</span> El texto de una consulta o de
-            una respuesta puede pasar por un servicio externo de inteligencia artificial que
-            corrige la ortografía y ordena la redacción.
+            <span className={strong}>Inteligencia artificial (DeepSeek).</span> El texto de una
+            consulta o de una respuesta, y las capturas de pantalla de una conversación que carga el
+            equipo, pueden enviarse a DeepSeek, un servicio externo de inteligencia artificial, para
+            leerlas y corregir la ortografía y la redacción.
           </li>
           <li>
             <span className={strong}>Alojamiento.</span> El sistema y su base de datos funcionan en
@@ -147,7 +147,7 @@ export default function PrivacidadPage() {
         <h2 id="borrar-datos" className={h2}>
           Cómo pedir que borremos tus datos
         </h2>
-        <ol className="mt-4 list-decimal space-y-2 pl-5 leading-relaxed marker:font-semibold marker:text-[var(--foreground)]">
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5 marker:font-medium marker:text-[var(--foreground)]">
           <li>
             Escribinos a <Correo /> o en el mismo chat de Instagram o Facebook, con el pedido
             «Borrar mis datos».

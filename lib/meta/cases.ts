@@ -74,6 +74,35 @@ export function instagramSendBlock(input: { status: MessageStatus; replyText: st
   return null;
 }
 
+/** Menos que esto para el cierre de la ventana de 24 h: se resalta el caso. */
+export const INSTAGRAM_WINDOW_URGENT_MS = 4 * 3_600_000;
+
+export type InstagramWindow = { elapsedMs: number; remainingMs: number; open: boolean; urgent: boolean };
+
+/** Ventana de 24 h de Instagram desde el último mensaje de la persona. `null` si no hay mensaje de la persona. */
+export function instagramWindow(lastInboundAt: Date | null, now: Date): InstagramWindow | null {
+  if (!lastInboundAt || Number.isNaN(lastInboundAt.getTime())) return null;
+  const elapsedMs = Math.max(0, now.getTime() - lastInboundAt.getTime());
+  const remainingMs = Math.max(0, INSTAGRAM_WINDOW_MS - elapsedMs);
+  const open = remainingMs > 0;
+  return { elapsedMs, remainingMs, open, urgent: open && remainingMs < INSTAGRAM_WINDOW_URGENT_MS };
+}
+
+/** "3 h", "45 min", "2 d": redondeado hacia abajo, nunca "0 min" (mínimo 1). */
+export function shortDuration(ms: number): string {
+  const minutes = Math.max(1, Math.floor(ms / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
+}
+
+/** "hace 3 h · quedan 21 h", o "hace 26 h · venció el plazo de 24 h". */
+export function instagramWindowText(window: InstagramWindow): string {
+  const ago = `hace ${shortDuration(window.elapsedMs)}`;
+  return window.open ? `${ago} · quedan ${shortDuration(window.remainingMs)}` : `${ago} · venció el plazo de 24 h`;
+}
+
 const REJECTED_LEAD = "Instagram no aceptó el envío";
 
 /** El mensaje de Meta como oración: con su propio punto final o con uno agregado, nunca dos. */

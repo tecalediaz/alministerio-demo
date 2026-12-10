@@ -43,6 +43,9 @@ import {
 
 import { tramiteKinds, tramiteConfigSchema, bookingFields, registrationFieldsError, type TramiteConfig, type ManagedTramiteKind } from "@/lib/tramite-types";
 import { saveDocuments } from "@/lib/tramite-documents";
+import { registrationScheduleError } from "@/lib/tramite-kinds";
+import { removeStoredFiles, replacedDocumentKeys, tramiteDocumentKeys, tramiteImageKey } from "@/lib/tramite-storage";
+import { paginaWebOpenTo } from "@/lib/pagina-web";
 export type SiteTramiteKind = ManagedTramiteKind | "pagos" | "actividad";
 
 export type SiteTramiteDTO = {
@@ -120,8 +123,24 @@ const textSchema = z.object({
 async function requireTramitesSession() {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!canAccessTramites(session)) redirect("/");
+  // Página Web es solo para Administración, también en el servidor.
+  if (!canAccessTramites(session) || !paginaWebOpenTo(session.roleSlug)) redirect("/");
   return session;
+}
+
+/** Lee la configuración del tipo; con inscripción, "Programar" sin fecha tiene su propio aviso. */
+function readTypeConfig(formData: FormData, kind: string): { ok: true; config: TramiteConfig } | { ok: false; error: string } {
+  let raw: unknown;
+  try { raw = JSON.parse(String(formData.get("typeConfig") || "{}")); } catch { return { ok: false, error: "Revisá las fechas, los cupos y los enlaces de documentos." }; }
+  if (kind === "inscripcion") {
+    const scheduleError = registrationScheduleError((raw as { registration?: unknown } | null)?.registration);
+    if (scheduleError) return { ok: false, error: scheduleError };
+  }
+  let config: TramiteConfig;
+  try { config = tramiteConfigSchema.parse(raw); } catch { return { ok: false, error: "Revisá las fechas, los cupos y los enlaces de documentos." }; }
+  try { config = tramiteConfigSchema.parse({ ...config, activitySchedule: JSON.parse(String(formData.get("activitySchedule") || "[]")) }); }
+  catch { return { ok: false, error: "Revisá los días y horarios de la actividad: elegí al menos un día y un horario de fin posterior al inicio." }; }
+  return { ok: true, config };
 }
 
 async function originForImageUrl(): Promise<string | undefined> {
@@ -333,10 +352,9 @@ export async function createTramiteAction(
     return { error: "No tenés permiso para gestionar trámites de esa área." };
   }
 
-  let typeConfig: TramiteConfig;
-  try { typeConfig = tramiteConfigSchema.parse(JSON.parse(String(formData.get("typeConfig") || "{}"))); } catch { return { error: "Revisá las fechas, los cupos y los enlaces de documentos." }; }
-  try { typeConfig = tramiteConfigSchema.parse({ ...typeConfig, activitySchedule: JSON.parse(String(formData.get("activitySchedule") || "[]")) }); }
-  catch { return { error: "Revisá los días y horarios de la actividad: elegí al menos un día y un horario de fin posterior al inicio." }; }
+  const readConfig = readTypeConfig(formData, parsed.data.kind);
+  if (!readConfig.ok) return { error: readConfig.error };
+  let typeConfig: TramiteConfig = readConfig.config;
   if (["turnos", "actividad"].includes(parsed.data.kind) && !typeConfig.slots.length) return { error: "Agregá al menos una fecha con lugar y cupo." };
   if (parsed.data.kind === "documentos" && !typeConfig.documents.length) return { error: "Agregá al menos un documento." };
   const fieldsError = ["form", "inscripcion"].includes(parsed.data.kind) ? missingFormFieldsError(formData) : null;
@@ -440,10 +458,9 @@ export async function updateTramiteAction(
     return { error: "No tenés permiso para gestionar trámites de esa área." };
   }
 
-  let typeConfig: TramiteConfig;
-  try { typeConfig = tramiteConfigSchema.parse(JSON.parse(String(formData.get("typeConfig") || "{}"))); } catch { return { error: "Revisá las fechas, los cupos y los enlaces de documentos." }; }
-  try { typeConfig = tramiteConfigSchema.parse({ ...typeConfig, activitySchedule: JSON.parse(String(formData.get("activitySchedule") || "[]")) }); }
-  catch { return { error: "Revisá los días y horarios de la actividad: elegí al menos un día y un horario de fin posterior al inicio." }; }
+  const readConfig = readTypeConfig(formData, parsed.data.kind);
+  if (!readConfig.ok) return { error: readConfig.error };
+  let typeConfig: TramiteConfig = readConfig.config;
   if (["turnos", "actividad"].includes(parsed.data.kind) && !typeConfig.slots.length) return { error: "Agregá al menos una fecha con lugar y cupo." };
   if (parsed.data.kind === "documentos" && !typeConfig.documents.length) return { error: "Agregá al menos un documento." };
   const fieldsError = ["form", "inscripcion"].includes(parsed.data.kind) ? missingFormFieldsError(formData) : null;
@@ -556,6 +573,11 @@ export async function updateTramiteAction(
       await Promise.all(documentKeys.map(deleteObjectR2));
       return { error: "El trámite cambió mientras editabas. Recargá la página." };
     }
+    // Ya guardado: se borran la foto y los documentos reemplazados (sin frenar si R2 falla).
+    await removeStoredFiles([
+      uploadedImageKey ? tramiteImageKey(id, existing.imageUrl) : null,
+      ...(parsed.data.kind === "documentos" ? replacedDocumentKeys(id, existing.typeConfig, typeConfig) : []),
+    ].filter((key) => key !== uploadedImageKey), "Trámite actualizado");
   } catch {
     if (uploadedImageKey) await deleteObjectR2(uploadedImageKey);
     await Promise.all(documentKeys.map(deleteObjectR2));
@@ -639,12 +661,18 @@ export async function changeTramiteHistoryAction(id: string, action: "delete" | 
   const stateError = tramiteHistoryActionError(row, action, session.roleSlug);
   if (stateError) return { error: stateError };
   const scope = and(eq(siteTramites.id, id), manageableTramiteWhere(session, await loadAreaRecords()), sql`${siteTramites.updatedAt}::text = ${row.version}`);
+  let purged: { imageUrl: string | null; typeConfig: TramiteConfig } | undefined;
   try {
-    const changed = action === "purge" ? await db.delete(siteTramites).where(scope).returning({ id: siteTramites.id }) : await db.update(siteTramites).set({ published: false, archivedAt: new Date(), deletedAt: new Date(), updatedAt: new Date() }).where(scope).returning({ id: siteTramites.id });
+    const changed = action === "purge"
+      ? await db.delete(siteTramites).where(scope).returning({ id: siteTramites.id, imageUrl: siteTramites.imageUrl, typeConfig: siteTramites.typeConfig })
+      : await db.update(siteTramites).set({ published: false, archivedAt: new Date(), deletedAt: new Date(), updatedAt: new Date() }).where(scope).returning({ id: siteTramites.id, imageUrl: siteTramites.imageUrl, typeConfig: siteTramites.typeConfig });
     if (!changed.length) return { error: "El trámite cambió. Recargá la página." };
+    if (action === "purge") purged = changed[0];
   } catch {
     return { error: action === "purge" ? "No se puede retirar un trámite con formularios recibidos. Su historial debe conservarse." : "No se pudo actualizar el trámite." };
   }
+  // Retirado de la base: se borran su foto y sus documentos (sin frenar si R2 falla).
+  if (purged) await removeStoredFiles([tramiteImageKey(id, purged.imageUrl), ...tramiteDocumentKeys(id, purged.typeConfig)], "Trámite retirado");
   revalidatePath("/tramites", "layout");
   revalidatePath("/pagina/tramites", "layout");
   notifyPublicSite();

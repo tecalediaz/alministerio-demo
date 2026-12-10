@@ -1,14 +1,10 @@
 import { z } from "zod";
 import type { SiteTramiteFormField } from "@/lib/site-tramites";
 
-export const tramiteKinds = ["form", "inscripcion", "turnos", "documentos"] as const;
-export type ManagedTramiteKind = typeof tramiteKinds[number];
-export const tramiteKindLabels = {
-  form: "Formulario",
-  inscripcion: "Inscripción",
-  turnos: "Turnos",
-  documentos: "Descarga de documentos",
-};
+import { registrationDefaultFields, tramiteKindLabels, tramiteKinds, type ManagedTramiteKind } from "@/lib/tramite-kinds";
+
+// Las constantes sin zod viven en `tramite-kinds.ts` (las usa el navegador); se reexportan acá.
+export { registrationDefaultFields, tramiteKindLabels, tramiteKinds, type ManagedTramiteKind };
 
 const slotSchema = z.object({
   id: z.string().uuid(),
@@ -53,12 +49,6 @@ export function registrationFieldsError(fields: SiteTramiteFormField[]): string 
   return fields.some(field => field.name === "dni" && field.type === "dni" && field.required)
     ? null : "La inscripción necesita un campo DNI obligatorio con nombre dni para evitar inscripciones duplicadas.";
 }
-
-export const registrationDefaultFields: SiteTramiteFormField[] = [
-  { id: "nombre", name: "nombre", label: "Nombre y apellido", type: "text", required: true },
-  { id: "dni", name: "dni", label: "DNI", type: "dni", required: true },
-  { id: "email", name: "email", label: "Correo electrónico", type: "email", required: true },
-];
 
 /** Stable reservation identifiers preserve counting and historical labels after later edits. */
 export function bookingFields(config: TramiteConfig): SiteTramiteFormField[] {

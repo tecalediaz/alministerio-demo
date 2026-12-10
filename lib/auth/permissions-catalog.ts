@@ -82,7 +82,7 @@ export const PERMISSION_CATALOG = [
   {
     key: "calendario.mutate",
     labelEs: "AlCalendario: editar",
-    descriptionEs: "Cargar eventos con IA (la agenda compartida la edita cualquier usuario autenticado).",
+    descriptionEs: "Crear, editar y borrar eventos de la agenda, también con IA. Sin este permiso la agenda es solo de consulta.",
     category: "Desarrollo",
   },
   {

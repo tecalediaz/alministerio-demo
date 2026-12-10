@@ -1,18 +1,21 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { deleteProgramaAction, type AcreditacionTramiteDTO } from "@/app/actions/acreditacion";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { PendingLink } from "@/components/pending-link";
-import { btnGhost, cardClass } from "@/lib/ui/styles";
+import { IconTrash } from "@/components/ui/icons";
+import { MoreMenu } from "@/components/ui/menu";
+import { useToast } from "@/components/ui/toast";
 
 export function ProgramasList({ programas, canDelete, scopeParam }: { programas: AcreditacionTramiteDTO[]; canDelete: boolean; scopeParam?: string }) {
-  const router = useRouter();
+  const toast = useToast();
   const [target, setTarget] = useState<AcreditacionTramiteDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startDelete] = useTransition();
   const submitting = useRef(false);
+  const query = scopeParam ? `?area=${encodeURIComponent(scopeParam)}` : "";
 
   function close() {
     if (pending || submitting.current) return;
@@ -33,7 +36,8 @@ export function ProgramasList({ programas, canDelete, scopeParam }: { programas:
           return;
         }
         setTarget(null);
-        router.refresh();
+        // La acción revalida la sección: la lista se actualiza sola.
+        toast.success("Programa eliminado");
       } catch {
         setError("No se pudo completar la eliminación. Revisá tu conexión y actualizá la página antes de reintentar.");
       } finally {
@@ -42,26 +46,94 @@ export function ProgramasList({ programas, canDelete, scopeParam }: { programas:
     });
   }
 
-  return <>
-    {programas.length ? <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {programas.map(programa => <li key={programa.id} className={`${cardClass} relative min-w-0`}>
-        <PendingLink href={`/acreditacion/${programa.id}${scopeParam?`?area=${encodeURIComponent(scopeParam)}`:""}`} className={`block rounded-2xl p-5 ${canDelete ? "pr-16" : ""}`}>
-          <div className="min-w-0 text-left">
-            <h2 className="break-words font-semibold">{programa.title}</h2>
-            <p className="mt-2 text-sm text-[var(--muted)]">{programa.published ? "Publicado" : "Sin publicar"}</p>
-          </div>
-        </PendingLink>
-        {canDelete ? <button type="button" disabled={pending} aria-label={`Eliminar programa ${programa.title}`} title="Eliminar programa"
-          className={`${btnGhost} absolute top-3 right-3 h-10 w-10 p-0`}
-          onClick={() => { setError(null); setTarget(programa); }}>
-          <svg aria-hidden="true" className="size-5 text-[var(--destructive)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" />
-          </svg>
-        </button> : null}
-      </li>)}
-    </ul> : <p>Todavía no hay programas.</p>}
-    <ConfirmDeleteDialog open={Boolean(target)} onClose={close} onConfirm={confirm} title="Eliminar programa"
-      description={target ? <>Se eliminará <strong>{target.title}</strong> junto con sus acreditaciones y dejará de aparecer en la página pública. Esta acción no se puede deshacer.</> : undefined}
-      pending={pending} error={error} />
-  </>;
+  if (!programas.length) {
+    return (
+      <div className="card">
+        <EmptyState
+          title="Todavía no hay programas"
+          description="Un programa reúne las fechas de acreditación de un pago y se muestra en la página pública."
+          action={
+            <PendingLink href={`/acreditacion/nuevo${query}`} className="btn btn-secondary">
+              Crear programa
+            </PendingLink>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="table-wrap">
+        <table className="data-table stack-sm">
+          <thead>
+            <tr>
+              <th scope="col">Programa</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {programas.map((programa) => {
+              const href = `/acreditacion/${programa.id}${query}`;
+              return (
+                <tr key={programa.id}>
+                  <td className="min-w-0">
+                    <PendingLink href={href} className="font-medium break-words text-[var(--foreground)] hover:text-[var(--accent-text)] hover:underline">
+                      {programa.title}
+                    </PendingLink>
+                  </td>
+                  <td data-label="Estado" className="sm:w-40">
+                    <span className={`badge ${programa.published ? "badge-success" : ""}`}>
+                      {programa.published ? "Publicado" : "Sin publicar"}
+                    </span>
+                  </td>
+                  <td className="cell-actions sm:w-px">
+                    <div className="inline-flex items-center gap-1">
+                      <PendingLink href={href} className="btn btn-secondary btn-sm" aria-label={`Abrir ${programa.title}`}>
+                        Abrir
+                      </PendingLink>
+                      {canDelete ? (
+                        <MoreMenu
+                          ariaLabel={`Más acciones de ${programa.title}`}
+                          className="btn btn-ghost btn-icon btn-sm"
+                          actions={[
+                            {
+                              label: "Eliminar",
+                              icon: <IconTrash />,
+                              danger: true,
+                              disabled: pending,
+                              onSelect: () => {
+                                setError(null);
+                                setTarget(programa);
+                              },
+                            },
+                          ]}
+                        />
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <ConfirmDeleteDialog
+        open={Boolean(target)}
+        onClose={close}
+        onConfirm={confirm}
+        title="Eliminar programa"
+        description={
+          target ? (
+            <>
+              Se eliminará <strong>{target.title}</strong> junto con sus acreditaciones y dejará de aparecer en la página pública. Esta acción no se puede deshacer.
+            </>
+          ) : undefined
+        }
+        pending={pending}
+        error={error}
+      />
+    </>
+  );
 }

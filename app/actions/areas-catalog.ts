@@ -15,6 +15,7 @@ import { createAreaStore } from "@/lib/areas/store";
 import { getSession } from "@/lib/auth/session";
 import { cardImageError } from "@/lib/card-image";
 import { deleteObjectR2, putObjectR2, r2Configured } from "@/lib/r2";
+import { removeStoredFiles } from "@/lib/tramite-storage";
 
 function field(data: FormData, key: string) {
   return String(data.get(key) ?? "");
@@ -179,6 +180,9 @@ export async function deleteAreaCatalogAction(
   if (!session) return { ok: false, error: "Iniciá sesión para continuar." };
   const store = createAreaStore(getDb());
   const result = await deleteAreaCatalog(session, id, { store });
-  if (result.ok) refreshCatalog();
-  return result;
+  if (!result.ok) return result;
+  refreshCatalog();
+  // Ya eliminada: se borra su portada (sin frenar si el almacenamiento falla).
+  await removeStoredFiles([result.coverKey], "Área eliminada");
+  return { ok: true };
 }

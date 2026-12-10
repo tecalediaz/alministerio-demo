@@ -7,9 +7,12 @@ import {
   echoOfUncertainSend,
   inboundCaseAction,
   instagramSendBlock,
+  instagramWindow,
+  instagramWindowText,
   metaCaseControls,
   sendFailureNotice,
   sendFailurePrefix,
+  shortDuration,
 } from "./cases";
 
 test("el texto del caso usa el mensaje o describe el adjunto", () => {
@@ -110,4 +113,32 @@ test("Instagram ofrece enviar y Facebook manda a Business Suite", () => {
   assert.deepEqual(metaCaseControls({ platform: "INSTAGRAM", pageId: "1", status: "ready_to_reply", replyText: "Hola", lastInboundAt: now, now }), { mode: "instagram", sendBlock: null });
   assert.deepEqual(metaCaseControls({ platform: "FACEBOOK", pageId: "109", status: "ready_to_reply", replyText: "Hola", lastInboundAt: now, now }), { mode: "messenger", inboxUrl: "https://business.facebook.com/latest/inbox/all?asset_id=109" });
   assert.deepEqual(metaCaseControls({ platform: "INSTAGRAM", pageId: "1", status: "responded", replyText: "Hola", lastInboundAt: now, now }), { mode: "instagram", sendBlock: "Esta consulta ya se respondió." });
+});
+
+test("ventana de 24 h de Instagram: cuánto pasó, cuánto queda y cuándo resaltar", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  assert.equal(instagramWindow(null, now), null);
+  const fresh = instagramWindow(hoursAgo(3), now)!;
+  assert.equal(fresh.open, true);
+  assert.equal(fresh.urgent, false);
+  assert.equal(instagramWindowText(fresh), "hace 3 h · quedan 21 h");
+  const urgent = instagramWindow(hoursAgo(20.5), now)!;
+  assert.equal(urgent.urgent, true);
+  assert.equal(instagramWindowText(urgent), "hace 20 h · quedan 3 h");
+  // Justo en 4 h todavía no se resalta.
+  assert.equal(instagramWindow(hoursAgo(20), now)!.urgent, false);
+  const closed = instagramWindow(hoursAgo(26), now)!;
+  assert.equal(closed.open, false);
+  assert.equal(closed.urgent, false);
+  assert.equal(instagramWindowText(closed), "hace 26 h · venció el plazo de 24 h");
+  assert.equal(instagramWindowText(instagramWindow(new Date(now.getTime() - 30_000), now)!), "hace 1 min · quedan 23 h");
+});
+
+test("duraciones cortas", () => {
+  assert.equal(shortDuration(0), "1 min");
+  assert.equal(shortDuration(59 * 60_000), "59 min");
+  assert.equal(shortDuration(60 * 60_000), "1 h");
+  assert.equal(shortDuration(47.9 * 3_600_000), "47 h");
+  assert.equal(shortDuration(72 * 3_600_000), "3 d");
 });

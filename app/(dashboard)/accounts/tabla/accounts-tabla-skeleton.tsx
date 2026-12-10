@@ -1,80 +1,51 @@
-import Link from "next/link";
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/page-header";
 
-/** Solo el bloque pesado (tabla + secciones); el encabezado ya está pintado arriba. */
+/** Pestañas y tabla mientras llegan los datos. */
 export function AccountsTablaTableSkeleton() {
   return (
-    <div
-      className="animate-pulse space-y-6 pb-8"
-      aria-hidden
-    >
-      <div className="flex flex-wrap gap-4 border-b border-[var(--border)]/60 pb-4">
-        <div className="h-5 w-44 rounded bg-[var(--muted-bg)]/70" />
-        <div className="h-5 w-36 rounded bg-[var(--muted-bg)]/70" />
+    <div className="space-y-3" role="status">
+      <span className="sr-only">Cargando…</span>
+      <div className="flex gap-4 border-b border-[var(--border)] pb-2" aria-hidden>
+        <div className="skeleton h-5 w-36" />
+        <div className="skeleton h-5 w-20" />
+        <div className="skeleton h-5 w-20 max-sm:hidden" />
+        <div className="skeleton h-5 w-24 max-sm:hidden" />
       </div>
-      <div className="flex flex-wrap gap-3">
-        <div className="h-4 w-16 rounded bg-[var(--muted-bg)]/60" />
-        <div className="h-4 w-14 rounded bg-[var(--muted-bg)]/60" />
-        <div className="h-4 w-20 rounded bg-[var(--muted-bg)]/60" />
-      </div>
-      <div className="space-y-3">
-        <div className="h-5 w-32 rounded bg-[var(--muted-bg)]/80" />
-        <div className="rounded-xl border border-[var(--border)] p-3">
-          <div className="space-y-2">
-            <div className="h-8 w-full rounded bg-[var(--muted-bg)]/50" />
-            <div className="h-8 w-full rounded bg-[var(--muted-bg)]/40" />
-            <div className="h-8 max-w-2xl rounded bg-[var(--muted-bg)]/40" />
-          </div>
-        </div>
-      </div>
-      <div className="space-y-3">
-        <div className="h-5 w-24 rounded bg-[var(--muted-bg)]/80" />
-        <div className="rounded-xl border border-[var(--border)] p-3">
-          <div className="h-24 w-full rounded bg-[var(--muted-bg)]/40" />
-        </div>
+      <div className="card space-y-3 p-3" aria-hidden>
+        <div className="skeleton h-6 w-full" />
+        <div className="skeleton h-6 w-full" />
+        <div className="skeleton h-6 w-full" />
+        <div className="skeleton h-6 w-2/3" />
       </div>
     </div>
   );
 }
 
-/** Navegación a `/accounts/tabla` (loading.tsx del segmento). */
-export function AccountsTablaIndexPageSkeleton() {
+function PageSkeleton({ title }: { title: ReactNode }) {
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4">
-      <div className="flex animate-pulse items-center justify-between gap-3 border-b border-[var(--border)]/60 pb-3">
-        <div className="h-7 w-48 rounded-lg bg-[var(--muted-bg)]/70 sm:w-56" />
-        <div className="h-9 w-20 shrink-0 rounded-lg bg-[var(--muted-bg)]/70" />
-      </div>
+    <div className="min-w-0 space-y-3">
+      <PageHeader title={title} backHref="/accounts" />
       <AccountsTablaTableSkeleton />
     </div>
   );
 }
 
-/** Navegación a `/accounts/tabla/[id]` (loading.tsx + encabezado con enlaces reales). */
+/** Carga de `/accounts/tabla`. */
+export function AccountsTablaIndexPageSkeleton() {
+  return <PageSkeleton title="Cuentas: tabla" />;
+}
+
+/** Carga de `/accounts/tabla/[id]`: todavía no se conoce el nombre de la cuenta. */
 export function AccountsTablaAccountPageSkeleton() {
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]/60 pb-3">
-        <div className="min-w-0 animate-pulse">
-          <div className="h-7 max-w-[14rem] rounded-lg bg-[var(--muted-bg)]/70" />
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Link
-            href="/accounts/tabla"
-            prefetch
-            className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--muted-bg)]/50"
-          >
-            Todas
-          </Link>
-          <Link
-            href="/accounts"
-            prefetch
-            className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--muted-bg)]/50"
-          >
-            Volver
-          </Link>
-        </div>
-      </div>
-      <AccountsTablaTableSkeleton />
-    </div>
+    <PageSkeleton
+      title={
+        <>
+          <span className="sr-only">Cuenta</span>
+          <span aria-hidden className="skeleton inline-block h-6 w-48 max-w-full align-middle" />
+        </>
+      }
+    />
   );
 }

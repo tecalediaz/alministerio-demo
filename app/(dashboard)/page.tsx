@@ -7,12 +7,16 @@ import {
 } from "@/components/al-calendario/calendar-month-utils";
 import {
   HomeView,
-  type HomeAccess,
   type HomeAgendaItem,
+  type HomeExpiringItem,
+  type HomePendingItem,
   type HomeStat,
 } from "@/components/home-view";
 import { getDb } from "@/db";
-import { socialAccountDocs, users } from "@/db/schema";
+import { siteTramiteEmailJobs, socialAccountDocs, users } from "@/db/schema";
+import { hasPermission } from "@/lib/auth/permissions";
+import { loadMessageHomeSummary, type MessageHomeSummary } from "@/lib/messages/home";
+import { instagramWindow, instagramWindowText } from "@/lib/meta/cases";
 import { KIND_LABEL } from "@/lib/al-calendario/calendar-kinds";
 import { listAlCalendarEventsInRange } from "@/lib/al-calendario/calendar-data";
 import {
@@ -20,15 +24,9 @@ import {
   CALENDAR_TZ_OFFSET,
   todayYmdInCalendarTz,
 } from "@/lib/al-calendario/dates";
-import {
-  canAccessDifusion,
-  canAccessMessages,
-  canAccessPortfoliosArea,
-  canManageUsers,
-} from "@/lib/auth/roles";
-import { canAccessPaginaWeb, defaultPaginaHref } from "@/lib/pagina-web";
+import { canAccessPortfoliosArea, canManageUsers } from "@/lib/auth/roles";
 import { loadAreaOptions } from "@/lib/areas/runtime";
-import { canManageAreaCatalog } from "@/lib/areas/catalog";
+import { PageHeader } from "@/components/page-header";
 import { getSession } from "@/lib/auth/session";
 import { loadSessionUser } from "@/lib/auth/session-user";
 import {AreaDashboard} from "@/components/areas/area-dashboard";
@@ -88,35 +86,36 @@ async function loadHomeCounts(): Promise<{ accounts: number; pending: number }> 
   };
 }
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ settings?: string;area?:string }> }) {
+async function countFailedEmailNotices(): Promise<number> {
+  const result = await getDb().execute<{ failed: number }>(sql`
+    SELECT count(*)::int AS failed FROM ${siteTramiteEmailJobs} WHERE ${siteTramiteEmailJobs.status} = 'failed'
+  `);
+  const failed = Number(result.rows[0]?.failed ?? 0);
+  return Number.isFinite(failed) ? failed : 0;
+}
+
+/** Un dato que no carga no tiene que tirar Inicio: se omite y queda registrado. */
+async function orNull<T>(label: string, promise: Promise<T>): Promise<T | null> {
+  try {
+    return await promise;
+  } catch (error) {
+    console.error(label, error instanceof Error ? error.name : "desconocido");
+    return null;
+  }
+}
+
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ settings?: string; area?: string }>;
+}) {
   const sessionPromise = getSession();
   const catalogPromise = loadAreaOptions();
   const session = await sessionPromise;
   if (!session) redirect("/login");
-  if (session.roleSlug === "area") {
-    const catalog = await catalogPromise;
-    const {area}=await searchParams;
-    if(area&&!canAccessArea(session,area,catalog))notFound();
-    try{const data=await loadAreaDashboard(session,area);return <AreaDashboard session={session} catalog={catalog} {...data} selected={area}/>;}
-    catch(e){console.error('Area dashboard',e);return <div className="space-y-5"><h1 className="text-2xl font-bold">Hoy</h1><p role="alert">No pudimos cargar el resumen de tus áreas. Intentá nuevamente.</p></div>;}
-  }
-  const now = new Date();
-  const range = todayRangeExclusive(now);
-  const showAccounts = canAccessPortfoliosArea(session);
-  const showPending = canManageUsers(session);
-  const showDifusion = canAccessDifusion(session);
-  const countsPromise = showAccounts || showPending ? loadHomeCounts() : Promise.resolve(null);
-  const catalog = await catalogPromise;
-  const eventsPromise = listAlCalendarEventsInRange(session, range.start, range.end, {kind:"all"}, catalog);
-  const [profile, todayEvents, counts] = await Promise.all([
-    loadSessionUser(session.sub),
-    eventsPromise,
-    countsPromise,
-  ]);
-  const accountsCount = showAccounts ? counts?.accounts ?? 0 : null;
-  const pendingCount = showPending ? counts?.pending ?? 0 : null;
 
-  const firstName = firstNameFrom(profile?.displayName ?? null, session.email);
+  const now = new Date();
+  const greeting = greetingForHour(hourInCalendarTz(now));
   const dateLabel = capitalizeEs(
     now.toLocaleDateString("es-AR", {
       timeZone: CALENDAR_TZ,
@@ -127,6 +126,62 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     }),
   );
 
+  if (session.roleSlug === "area") {
+    const catalog = await catalogPromise;
+    const { area } = await searchParams;
+    if (area && !canAccessArea(session, area, catalog)) notFound();
+    try {
+      // `loadSessionUser` ya lo pidió el layout: `React.cache` lo comparte, no es otra lectura.
+      const [data, profile] = await Promise.all([
+        loadAreaDashboard(session, area),
+        loadSessionUser(session.sub),
+      ]);
+      return (
+        <AreaDashboard
+          session={session}
+          catalog={catalog}
+          {...data}
+          selected={area}
+          title={`${greeting}, ${firstNameFrom(profile?.displayName ?? null, session.email)}`}
+          dateLabel={dateLabel}
+        />
+      );
+    } catch (e) {
+      console.error("Area dashboard", e);
+      return (
+        <div className="pb-10">
+          <PageHeader title="Inicio" description={dateLabel} />
+          <p role="alert" className="banner banner-danger mt-4">
+            No pudimos cargar el resumen de tus áreas. Probá de nuevo.
+          </p>
+        </div>
+      );
+    }
+  }
+
+  const range = todayRangeExclusive(now);
+  const showAccounts = canAccessPortfoliosArea(session);
+  const showPending = canManageUsers(session);
+  // Mensajes: quien tiene acceso a la bandeja. Avisos de correo: solo quien ve Avisos (Administración).
+  const showMessages = hasPermission(session, "route.messages");
+  const showNotices = session.roleSlug === "admin" && hasPermission(session, "route.users");
+  const countsPromise = showAccounts || showPending ? loadHomeCounts() : Promise.resolve(null);
+  const messagesPromise: Promise<MessageHomeSummary | null> = showMessages ? orNull("Inicio mensajes", loadMessageHomeSummary(now)) : Promise.resolve(null);
+  const noticesPromise: Promise<number | null> = showNotices ? orNull("Inicio avisos", countFailedEmailNotices()) : Promise.resolve(null);
+  const catalog = await catalogPromise;
+  const eventsPromise = listAlCalendarEventsInRange(session, range.start, range.end, {kind:"all"}, catalog);
+  const [profile, todayEvents, counts, messages, failedNotices] = await Promise.all([
+    loadSessionUser(session.sub),
+    eventsPromise,
+    countsPromise,
+    messagesPromise,
+    noticesPromise,
+  ]);
+  const accountsCount = showAccounts ? counts?.accounts ?? 0 : null;
+  const pendingCount = showPending ? counts?.pending ?? 0 : null;
+
+  const firstName = firstNameFrom(profile?.displayName ?? null, session.email);
+
   const agenda: HomeAgendaItem[] = sortDayEvents(todayEvents).map((event) => ({
     id: event.id,
     title: event.title,
@@ -134,7 +189,62 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     kindLabel: KIND_LABEL[event.kind],
   }));
 
-  const stats: HomeStat[] = [];
+  const pending: HomePendingItem[] = [];
+  if (messages && messages.unanswered > 0) {
+    pending.push({
+      id: "mensajes-sin-respuesta",
+      href: "/mensajes",
+      label: "Consultas sin respuesta",
+      count: messages.unanswered,
+    });
+  }
+  if (messages && messages.ready > 0) {
+    pending.push({
+      id: "mensajes-listas",
+      href: "/mensajes",
+      label: "Respuestas listas sin enviar",
+      hint: "Todavía no le llegaron a la persona",
+      count: messages.ready,
+    });
+  }
+  if (failedNotices != null && failedNotices > 0) {
+    pending.push({
+      id: "avisos-fallidos",
+      href: "/avisos",
+      label: "Avisos de correo que fallaron",
+      hint: "Revisalos y reenviálos desde Avisos",
+      count: failedNotices,
+    });
+  }
+  if (pendingCount != null && pendingCount > 0) {
+    pending.push({
+      id: "altas-pendientes",
+      href: "/users?tab=pendientes",
+      label: "Altas de usuarios por aprobar",
+      count: pendingCount,
+    });
+  }
+
+  const expiring: HomeExpiringItem[] = (messages?.instagramSoon ?? []).flatMap((item) => {
+    const igWindow = instagramWindow(item.lastInboundAt, now);
+    if (!igWindow?.open) return [];
+    return [{
+      id: item.id,
+      href: `/mensajes?abrir=${item.id}`,
+      title: `M-${item.caseNumber} · ${item.socialUsername}`,
+      detail: instagramWindowText(igWindow),
+      urgent: igWindow.urgent,
+    }];
+  });
+
+  const stats: HomeStat[] = [
+    {
+      href: "/al-calendario",
+      label: "Eventos hoy",
+      hint: "En el calendario",
+      value: agenda.length,
+    },
+  ];
   if (accountsCount != null) {
     stats.push({
       href: "/accounts",
@@ -151,64 +261,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       value: pendingCount,
     });
   }
-  stats.push({
-    href: "/al-calendario",
-    label: "Eventos hoy",
-    hint: "En el calendario",
-    value: agenda.length,
-  });
-
-  const accesses: HomeAccess[] = [
-    { href: "/al-calendario", label: "Calendario", hint: "Agenda institucional" },
-  ];
-  if (showAccounts) {
-    accesses.push({
-      href: "/accounts",
-      label: "Cuentas",
-      hint: "Fichas de redes",
-    });
-  }
-  if (canAccessMessages(session)) {
-    accesses.push({ href: "/mensajes", label: "Mensajes", hint: "Consultas de redes" });
-  }
-  if (showDifusion) {
-    accesses.push({
-      href: "/difusion",
-      label: "Difusión",
-      hint: "Mensajes para WhatsApp",
-    });
-  }
-  if (canManageAreaCatalog(session.roleSlug)) {
-    accesses.push({
-      href: "/organizacion",
-      label: "Áreas",
-      hint: "Catálogo del sitio",
-    });
-  }
-  if (canAccessPaginaWeb(session, catalog)) {
-    accesses.push({
-      href: defaultPaginaHref(session, catalog),
-      label: "Página Web",
-      hint: "Trámites, destacados y contenido del sitio",
-    });
-  }
-  if (showPending) {
-    accesses.push({
-      href: "/users",
-      label: "Usuarios",
-      hint: "Cuentas del equipo",
-    });
-  }
 
   return (
     <HomeView
-      greeting={greetingForHour(hourInCalendarTz(now))}
+      greeting={greeting}
       firstName={firstName}
       dateLabel={dateLabel}
+      pending={pending}
+      expiring={expiring}
+      expiringTotal={messages?.instagramOpen ?? 0}
       agenda={agenda}
       stats={stats}
-      accesses={accesses}
-      pendingSignups={pendingCount ?? 0}
     />
   );
 }

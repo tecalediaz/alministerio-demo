@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createSocialAccountDocClientAction } from "@/app/actions/social-account-docs";
 import { storeLastCreatedAccount } from "@/lib/accounts-last-created-storage";
+import Link from "next/link";
 import { PendingLabel } from "@/components/button-spinner";
 
 export function NewAccountForm() {
@@ -14,7 +15,8 @@ export function NewAccountForm() {
 
   return (
     <form
-      className="mx-auto max-w-md space-y-6"
+      className="card mt-4 max-w-xl p-4 sm:p-5"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
@@ -47,40 +49,37 @@ export function NewAccountForm() {
         })();
       }}
     >
-      <div>
-        <label
-          htmlFor="account-name"
-          className="text-sm font-medium text-[var(--foreground)]"
-        >
-          Nombre de la cuenta
-        </label>
-        <input
-          id="account-name"
-          name="name"
-          type="text"
-          required
-          maxLength={200}
-          autoComplete="off"
-          disabled={submitting}
-          placeholder="Ej. Deportes"
-          className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-[var(--foreground)] outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-        />
-        <p className="mt-2 text-xs text-[var(--muted)]">
-          Solo el nombre por ahora. Después podés cargar la documentación en el
-          detalle.
-        </p>
-      </div>
+      <label htmlFor="account-name" className="field-label">
+        Nombre de la cuenta
+      </label>
+      <input
+        id="account-name"
+        name="name"
+        type="text"
+        required
+        maxLength={200}
+        autoComplete="off"
+        autoFocus
+        disabled={submitting}
+        placeholder="Ej. Deportes"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? "account-name-error" : "account-name-help"}
+        className="input"
+      />
       {error ? (
-        <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+        <p id="account-name-error" role="alert" className="field-error">
           {error}
         </p>
-      ) : null}
-      <div className="flex flex-wrap justify-end gap-3">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-medium text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50"
-        >
+      ) : (
+        <p id="account-name-help" className="field-help">
+          Solo hace falta el nombre. Al crearla se abre la cuenta para cargar la documentación.
+        </p>
+      )}
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Link href="/accounts" className="btn btn-ghost">
+          Cancelar
+        </Link>
+        <button type="submit" disabled={submitting} className="btn btn-primary">
           <PendingLabel pending={submitting} idle="Crear cuenta" busyLabel="Creando…" variant="primary" />
         </button>
       </div>

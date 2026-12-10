@@ -26,7 +26,7 @@ export function ConfirmDeleteDialog({
   pending = false,
   error = null,
   titleId = "confirm-delete-title",
-  overlayClassName = "fixed inset-0 z-[100] flex items-center justify-center bg-[var(--overlay)] p-4",
+  overlayClassName = "dialog-overlay",
   intent = "destructive",
   portalContainerId,
 }: {
@@ -103,29 +103,29 @@ export function ConfirmDeleteDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative flex max-h-[90dvh] w-full max-w-lg flex-col overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-xl"
+        className="dialog-panel max-w-md overflow-y-auto p-4"
         onClick={(e) => e.stopPropagation()}
       >
         <h2
           id={titleId}
-          className="text-pretty text-xl font-bold tracking-tight text-[var(--foreground)]"
+          className="dialog-title text-pretty"
         >
           {title}
         </h2>
         {description ? (
-          <div className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+          <div className="mt-1.5 text-[13px] leading-relaxed text-[var(--muted)]">
             {description}
           </div>
         ) : null}
         {error ? (
           <p
             role="alert"
-            className="mt-3 rounded-md bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]"
+            className="banner banner-danger mt-3"
           >
             {error}
           </p>
         ) : null}
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2 max-sm:[&>button]:flex-1">
           <button
             type="button"
             onClick={onClose}

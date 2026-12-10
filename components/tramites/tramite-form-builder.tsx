@@ -18,76 +18,13 @@ import {
   type TramiteFormFieldType,
 } from "@/lib/site-tramites";
 import { Select } from "@/components/select";
-import { btnGhost, btnPrimary, inputClass, panelClass } from "@/lib/ui/styles";
+import { IconPlus } from "@/components/ui/icons";
 
 const FIELD_MOTION_MS = 220;
 const OPTION_MOTION_MS = 140;
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-const fieldLabelClass =
-  "mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted)]";
-
-function PlusIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="22"
-      height="22"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-[22px] shrink-0"
-      aria-hidden
-    >
-      <path d="M12 5v14" />
-      <path d="M5 12h14" />
-    </svg>
-  );
-}
-
-function TrashIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-[1.15rem]"
-      aria-hidden
-    >
-      <path d="M3 6h18" />
-      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-      <path d="M8 6V4h8v2" />
-      <path d="M10 11v6M14 11v6" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-5 shrink-0"
-      aria-hidden
-    >
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
-    </svg>
-  );
 }
 
 function fieldNameFromLabel(label: string, used: Set<string>): string {
@@ -368,7 +305,7 @@ export function TramiteFormBuilder({
 
   function removeOption(fieldIndex: number, optionIndex: number) {
     const labels = optionLabels[fieldIndex] ?? [""];
-    if (labels.length <= 1 || optionIndex === 0) return;
+    if (labels.length <= 1) return;
     const fieldId = fields[fieldIndex].id;
     const key = `${fieldId}:${optionIndex}`;
     if (leaveOptionTimers.current.has(key)) return;
@@ -384,129 +321,84 @@ export function TramiteFormBuilder({
     leaveOptionTimers.current.set(key, timer);
   }
 
-  const addFieldButton = (
-    <button
-      id={`${idPrefix}-add-field`}
-      type="button"
-      onClick={addField}
-      className={`${btnPrimary} shrink-0`}
-    >
-      Agregar campo
-    </button>
-  );
-
   return (
-    <section className={`@container ${panelClass}`}>
-      <div>
-        <div className="flex w-full items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--foreground)]">
-            Formulario
-          </h2>
-          {addFieldButton}
-        </div>
-        <input type="hidden" name={name} value={json} />
+    <section className="card overflow-hidden">
+      <div className="card-head">
+        <h2 className="section-title">Campos del formulario</h2>
+        <span className="text-xs text-[var(--muted)]">
+          {committedFieldCount === 1 ? "1 campo" : `${committedFieldCount} campos`}
+        </span>
       </div>
+      <div className="card-body">
+        <input type="hidden" name={name} value={json} />
+        <p className="field-help mt-0">
+          Son las preguntas que la persona completa en el sitio, en este orden.
+        </p>
+        {committedFieldCount === 0 ? (
+          <p className="mt-2 text-[13px] text-[var(--muted)]">
+            Todavía no hay campos. Agregá al menos uno para poder guardar.
+          </p>
+        ) : null}
 
-      {fields.map((field, index) => {
-        const labels = optionLabels[index] ?? [""];
-        return (
-          <MotionFold
-            key={field.id}
-            variant="field"
-            enter={enteringIds.has(field.id)}
-            exiting={leavingIds.has(field.id)}
-          >
-            <div className="relative mt-5 w-full space-y-4 border-t border-[var(--border)] pt-5">
-              <button
-                id={`${idPrefix}-field-${index}-remove`}
-                type="button"
-                className={`${btnGhost} absolute right-2 top-2 size-10 shrink-0 px-0`}
-                onClick={() => removeField(field.id)}
-                aria-label="Quitar campo"
-                title="Quitar campo"
-              >
-                <CloseIcon />
-              </button>
-              <div className="grid min-w-0 gap-4 pr-12 @min-[28rem]:grid-cols-2 @min-[44rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,.7fr)]">
-                <div className="min-w-0">
-                  <label
-                    htmlFor={`${idPrefix}-field-${index}-label`}
-                    className={fieldLabelClass}
-                  >
-                    Nombre
-                  </label>
-                  <input
-                    id={`${idPrefix}-field-${index}-label`}
-                    value={field.label}
-                    onChange={(event) =>
-                      patchField(index, { label: event.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Ej. DNI"
-                  />
+        {fields.map((field, index) => {
+          const labels = optionLabels[index] ?? [""];
+          const liveOptions = labels.filter(
+            (_, optionIndex) => !leavingOptions.has(`${field.id}:${optionIndex}`),
+          ).length;
+          return (
+            <MotionFold
+              key={field.id}
+              variant="field"
+              enter={enteringIds.has(field.id)}
+              exiting={leavingIds.has(field.id)}
+            >
+              <fieldset className="mt-3 min-w-0 rounded-md border border-[var(--border)] p-3">
+                <legend className="px-1 text-xs text-[var(--muted)]">Campo {index + 1}</legend>
+                <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                  <div className="min-w-0">
+                    <label htmlFor={`${idPrefix}-field-${index}-label`} className="field-label">
+                      Nombre
+                    </label>
+                    <input
+                      id={`${idPrefix}-field-${index}-label`}
+                      value={field.label}
+                      onChange={(event) => patchField(index, { label: event.target.value })}
+                      className="input"
+                      placeholder="Ej. DNI"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label htmlFor={`${idPrefix}-field-${index}-type`} className="field-label">
+                      Tipo
+                    </label>
+                    <Select
+                      id={`${idPrefix}-field-${index}-type`}
+                      value={field.type}
+                      onChange={(next) => patchField(index, { type: next as TramiteFormFieldType })}
+                      options={TRAMITE_FORM_FIELD_TYPES.map((value) => ({
+                        value,
+                        label: TRAMITE_FORM_FIELD_LABELS[value],
+                      }))}
+                    />
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <label
-                    htmlFor={`${idPrefix}-field-${index}-type`}
-                    className={fieldLabelClass}
-                  >
-                    Tipo
-                  </label>
-                  <Select
-                    id={`${idPrefix}-field-${index}-type`}
-                    value={field.type}
-                    onChange={(next) =>
-                      patchField(index, {
-                        type: next as TramiteFormFieldType,
-                      })
-                    }
-                    options={TRAMITE_FORM_FIELD_TYPES.map((value) => ({
-                      value,
-                      label: TRAMITE_FORM_FIELD_LABELS[value],
-                    }))}
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label
-                    htmlFor={`${idPrefix}-field-${index}-required`}
-                    className={fieldLabelClass}
-                  >
-                    Obligatorio
-                  </label>
-                  <Select
-                    id={`${idPrefix}-field-${index}-required`}
-                    value={field.required ? "yes" : "no"}
-                    onChange={(next) =>
-                      patchField(index, { required: next === "yes" })
-                    }
-                    options={[
-                      { value: "yes", label: "Sí" },
-                      { value: "no", label: "No" },
-                    ]}
-                  />
-                </div>
-              </div>
 
-              {tramiteFormFieldNeedsOptions(field.type) ? (
-                <div>
-                  <label
-                    htmlFor={`${idPrefix}-field-${index}-options`}
-                    className={fieldLabelClass}
-                  >
-                    Opciones
-                  </label>
-                  <div className="space-y-2">
-                    {labels.map((optionLabel, optionIndex) => {
-                      const optionKey = `${field.id}:${optionIndex}`;
-                      return (
-                        <MotionFold
-                          key={optionKey}
-                          variant="option"
-                          enter={enteringOptions.has(optionKey)}
-                          exiting={leavingOptions.has(optionKey)}
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className="min-w-0 max-w-xs flex-1">
+                {tramiteFormFieldNeedsOptions(field.type) ? (
+                  <div className="mt-3">
+                    <label htmlFor={`${idPrefix}-field-${index}-options`} className="field-label">
+                      Opciones
+                    </label>
+                    <div className="space-y-2">
+                      {labels.map((optionLabel, optionIndex) => {
+                        const optionKey = `${field.id}:${optionIndex}`;
+                        return (
+                          <MotionFold
+                            key={optionKey}
+                            variant="option"
+                            enter={enteringOptions.has(optionKey)}
+                            exiting={leavingOptions.has(optionKey)}
+                          >
+                            <div className="flex items-center gap-2">
                               <input
                                 id={
                                   optionIndex === 0
@@ -514,51 +406,71 @@ export function TramiteFormBuilder({
                                     : `${idPrefix}-field-${index}-options-${optionIndex}`
                                 }
                                 value={optionLabel}
-                                onChange={(event) =>
-                                  setOptionLabel(
-                                    index,
-                                    optionIndex,
-                                    event.target.value,
-                                  )
-                                }
-                                className={inputClass}
-                                placeholder="Opción"
+                                onChange={(event) => setOptionLabel(index, optionIndex, event.target.value)}
+                                className="input min-w-0 flex-1 sm:max-w-xs"
+                                placeholder={`Opción ${optionIndex + 1}`}
+                                aria-label={`Opción ${optionIndex + 1}`}
                               />
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm shrink-0"
+                                disabled={liveOptions <= 1}
+                                onClick={() => removeOption(index, optionIndex)}
+                                aria-label={`Quitar opción ${optionIndex + 1}`}
+                              >
+                                Quitar
+                              </button>
                             </div>
-                            {optionIndex === 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => addOption(index)}
-                                aria-label="Nueva opción"
-                                title="Nueva opción"
-                                className={`${btnGhost} size-10 shrink-0 px-0`}
-                              >
-                                <PlusIcon />
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className={`${btnGhost} size-10 shrink-0 px-0 text-red-600 hover:bg-red-600/10 dark:text-red-400`}
-                                onClick={() =>
-                                  removeOption(index, optionIndex)
-                                }
-                                aria-label="Quitar opción"
-                                title="Quitar opción"
-                              >
-                                <TrashIcon />
-                              </button>
-                            )}
-                          </div>
-                        </MotionFold>
-                      );
-                    })}
+                          </MotionFold>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addOption(index)}
+                      className="btn btn-secondary btn-sm mt-2"
+                    >
+                      <IconPlus size={14} />
+                      Agregar opción
+                    </button>
                   </div>
+                ) : null}
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 text-sm">
+                    <input
+                      id={`${idPrefix}-field-${index}-required`}
+                      type="checkbox"
+                      className="size-4 accent-[var(--accent)]"
+                      checked={field.required}
+                      onChange={(event) => patchField(index, { required: event.target.checked })}
+                    />
+                    Obligatorio
+                  </label>
+                  <button
+                    id={`${idPrefix}-field-${index}-remove`}
+                    type="button"
+                    className="btn btn-danger-quiet btn-sm"
+                    onClick={() => removeField(field.id)}
+                  >
+                    Quitar campo
+                  </button>
                 </div>
-              ) : null}
-            </div>
-          </MotionFold>
-        );
-      })}
+              </fieldset>
+            </MotionFold>
+          );
+        })}
+
+        <button
+          id={`${idPrefix}-add-field`}
+          type="button"
+          onClick={addField}
+          className="btn btn-secondary mt-3"
+        >
+          <IconPlus />
+          Agregar campo
+        </button>
+      </div>
     </section>
   );
 }

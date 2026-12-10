@@ -1,11 +1,9 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getSession } from "@/lib/auth/session";
 import { listMetaPagesForAdmin } from "@/lib/meta/store";
 import { listMessageAccounts } from "@/lib/messages/data";
-import { btnSecondary } from "@/lib/ui/styles";
 import { ConnectionPanel } from "./connection-panel";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +17,8 @@ export default async function MetaConnectionPage() {
   // Solo id y nombre: la ficha de la cuenta (con contraseñas) no sale del servidor.
   const accounts = accountRows.map((row) => ({ id: row.id, name: row.name }));
   const pages = pageRows.map((row) => ({ pageId: row.pageId, name: row.name, igUsername: row.igUsername, accountId: row.accountId }));
-  return <div className="space-y-5 pb-12">
-    <PageHeader title="Conexión con Meta" actions={<Link href="/mensajes" className={btnSecondary}>Volver a Mensajes</Link>} />
+  return <div className="space-y-4 pb-12">
+    <PageHeader title="Conexión con Meta" description="Páginas de Facebook e Instagram que traen sus mensajes a la bandeja." backHref="/mensajes" backLabel="Mensajes" />
     <ConnectionPanel pages={pages} accounts={accounts} />
   </div>;
 }

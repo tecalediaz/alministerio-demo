@@ -1,17 +1,6 @@
 "use client";
-import {AreaDraftBoundary} from "@/components/areas/area-draft-boundary";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
-import { useRouter } from "next/navigation";
-import { CardImagePicker } from "@/components/card-image-picker";
-import { usePreservedFormAction } from "@/components/use-preserved-form-action";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   createGestionAction,
   deleteGestionAction,
@@ -20,40 +9,21 @@ import {
   type GestionActionState,
   type SiteGestionDTO,
 } from "@/app/actions/gestiones";
-import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { AreaDraftBoundary } from "@/components/areas/area-draft-boundary";
+import { useFormDirty } from "@/components/areas/use-form-dirty";
 import { PendingLabel } from "@/components/button-spinner";
-import { handleFocusTrap } from "@/lib/focus-trap";
-import { GestionEditorFields, type GestionDestination } from "./gestion-editor-fields";
+import { CardImagePicker } from "@/components/card-image-picker";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { EmptyState } from "@/components/empty-state";
+import { Dialog } from "@/components/ui/dialog";
+import { IconAlert, IconEye, IconEyeOff, IconPlus, IconTrash } from "@/components/ui/icons";
+import { ShortLabel } from "@/components/ui/label";
+import { MoreMenu } from "@/components/ui/menu";
+import { useToast } from "@/components/ui/toast";
+import { usePreservedFormAction } from "@/components/use-preserved-form-action";
+import { useUnsavedGuard } from "@/components/use-unsaved-guard";
 import { formRequestError } from "@/lib/form-errors";
-import {
-  btnPrimary,
-  btnSecondary,
-  cardClass,
-  panelClass,
-  sectionTitleClass,
-} from "@/lib/ui/styles";
-import { ResponsiveActionLabel, ResponsiveActionText } from "@/components/responsive-action-label";
-import {responsiveActionGhostClass,responsiveActionSecondaryClass} from "@/lib/ui/styles";
-import { AnimatedCollapse } from "@/components/animated-disclosure";
-import { SectionHeading } from "@/components/section-heading";
-
-function ComposerChevron({ open }: { open: boolean }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden
-      className={`size-4 shrink-0 text-[var(--muted)] transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-    >
-      <path
-        fillRule="evenodd"
-        d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
+import { GestionEditorFields, type GestionDestination } from "./gestion-editor-fields";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "";
@@ -68,349 +38,372 @@ function formatDate(iso: string | null): string {
   }
 }
 
-function GestionListItem({
+function StatusBadge({ published, pending, className = "" }: { published: boolean; pending: boolean; className?: string }) {
+  return (
+    <span className={`badge shrink-0 ${published && !pending ? "badge-success" : ""} ${className}`}>
+      {pending ? (published ? "Ocultando…" : "Mostrando…") : published ? "Visible" : "Oculta"}
+    </span>
+  );
+}
+
+function GestionRow({
   item,
-  featured,
+  destination,
   togglePending,
+  busy,
   onEdit,
   onToggle,
   onDelete,
-  destination, busy,
 }: {
   item: SiteGestionDTO;
-  featured: boolean;
+  destination: string;
   togglePending: boolean;
+  busy: boolean;
   onEdit: () => void;
   onToggle: () => void;
   onDelete: () => void;
-  destination:string; busy:boolean;
 }) {
+  const date = formatDate(item.publishedAt ?? item.createdAt);
   return (
-    <li
-      className={`${cardClass} @container ${
-        featured
-          ? "col-span-full grid gap-4 p-3 sm:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)] sm:items-center sm:p-4"
-          : "flex flex-col gap-3 p-3"
-      }`}
-    >
-      <div className="relative aspect-[3/4] overflow-hidden rounded-md bg-[var(--muted-bg)]">
-        {/* URL remota del proxy público. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={item.imageUrl}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover object-center"
-        />
-      </div>
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="truncate font-semibold text-[var(--foreground)]">
-            {item.title}
-          </h3>
-          <span
-            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-              item.published
-                ? "bg-[var(--accent)]/15 text-[var(--accent)]"
-                : "bg-[var(--muted-bg)] text-[var(--muted)]"
-            }`}
-          >
-            {item.published ? "Visible" : "Oculta"}
-          </span>
+    <li className="row flex-wrap gap-x-3 gap-y-1.5 sm:flex-nowrap" aria-busy={togglePending || undefined}>
+      {/* URL remota del proxy público. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={item.imageUrl}
+        alt=""
+        loading="lazy"
+        className="h-10 w-14 shrink-0 rounded-md bg-[var(--muted-bg)] object-cover sm:h-12 sm:w-[4.5rem]"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="truncate text-sm font-medium text-[var(--foreground)]">{item.title}</h3>
+          <StatusBadge published={item.published} pending={togglePending} className="sm:hidden" />
         </div>
-        <p className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">
-          {item.summary}
-        </p>
-        <p className="mt-1.5 text-xs text-[var(--muted)]">{destination}</p>
-        <p className="mt-1.5 text-xs text-[var(--muted)]">
-          {formatDate(item.publishedAt ?? item.createdAt)}
-        </p>
+        <p className="truncate text-[13px] text-[var(--muted)]">{item.summary}</p>
       </div>
-      <div className={`mt-auto flex flex-nowrap items-center justify-end gap-1 ${featured ? "sm:col-span-full" : ""}`}>
-        <button type="button" onClick={onEdit} disabled={busy} className={responsiveActionSecondaryClass} data-tooltip="Editar" aria-label={`Editar: ${item.title}`}><ResponsiveActionLabel action="edit" text="Editar"/></button>
-        <button type="button" onClick={onToggle} disabled={busy} aria-busy={togglePending} data-tooltip={item.published?"Ocultar":"Mostrar"} aria-label={`${item.published?"Ocultar":"Mostrar"}: ${item.title}`} className={responsiveActionGhostClass}>
-          <PendingLabel pending={togglePending} idle={<ResponsiveActionLabel action={item.published?"hide":"view"} text={item.published?"Ocultar":"Mostrar"}/>} busyLabel={<ResponsiveActionText>{item.published?"Ocultando…":"Mostrando…"}</ResponsiveActionText>}/>
-        </button>
-        <button type="button" onClick={onDelete} disabled={busy} className={`${responsiveActionGhostClass} text-[var(--destructive)]`} data-tooltip="Eliminar" aria-label={`Eliminar: ${item.title}`}><ResponsiveActionLabel action="delete" text="Eliminar"/></button>
+      <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:shrink-0 sm:gap-3">
+        <p className="min-w-0 flex-1 truncate text-xs text-[var(--muted)] sm:w-40 sm:flex-none sm:text-[13px]">
+          <span className="sm:block sm:truncate sm:text-[var(--foreground)]">{destination}</span>
+          {date ? (
+            <>
+              <span className="sm:hidden"> · </span>
+              <span className="sm:block sm:text-xs">{date}</span>
+            </>
+          ) : null}
+        </p>
+        <span className="hidden w-20 sm:block">
+          <StatusBadge published={item.published} pending={togglePending} />
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onEdit}
+            disabled={busy}
+            aria-label={`Editar: ${item.title}`}
+            className="btn btn-secondary btn-sm"
+          >
+            Editar
+          </button>
+          <MoreMenu
+            ariaLabel={`Más acciones: ${item.title}`}
+            className="btn btn-ghost btn-icon btn-sm"
+            actions={[
+              {
+                label: item.published ? "Ocultar" : "Mostrar",
+                icon: item.published ? <IconEyeOff /> : <IconEye />,
+                onSelect: onToggle,
+                disabled: busy,
+              },
+              { label: "Eliminar", icon: <IconTrash />, onSelect: onDelete, danger: true, disabled: busy },
+            ]}
+          />
+        </div>
       </div>
     </li>
   );
 }
 
-function EditDialog({
+/** Alta y edición comparten el panel: sin `item` publica uno nuevo. */
+function GestionPanel({
   item,
-  open,
+  destinations,
+  fixedAreaSlug,
+  storageReady,
   onClose,
-  destinations, fixedAreaSlug,
+  onSaved,
 }: {
   item: SiteGestionDTO | null;
-  open: boolean;
+  destinations: GestionDestination[];
+  fixedAreaSlug?: string;
+  storageReady: boolean;
   onClose: () => void;
-  destinations:GestionDestination[]; fixedAreaSlug?:string;
+  onSaved: (created: boolean, published: boolean) => void;
 }) {
-  const titleId = useId();
   const formId = useId();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
-  const [state, action, pending] = usePreservedFormAction(
-    updateGestionAction,
+  const formRef = useRef<HTMLFormElement>(null);
+  const publishedRef = useRef<HTMLInputElement>(null);
+  const creating = item === null;
+  const [state, submit, pending] = usePreservedFormAction(
+    creating ? createGestionAction : updateGestionAction,
     {} as GestionActionState,
   );
   const [title, setTitle] = useState(item?.title ?? "");
   const [summary, setSummary] = useState(item?.summary ?? "");
-  const [areaSlug,setAreaSlug]=useState(item?.areaSlug??"");
-
-
-  useEffect(() => {
-    if (!open) return;
-    const t = window.setTimeout(() => {
-      panelRef.current
-        ?.querySelector<HTMLInputElement>("input[name='title']")
-        ?.focus();
-    }, 0);
-    return () => window.clearTimeout(t);
-  }, [open, item?.id]);
+  const [areaSlug, setAreaSlug] = useState(item?.areaSlug ?? fixedAreaSlug ?? "");
+  const [asDraft, setAsDraft] = useState(false);
+  const dirty = useFormDirty(formRef, item?.id ?? "nuevo");
+  const { guard, dialog } = useUnsavedGuard(dirty && !state.ok);
+  const close = () => guard(onClose);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !pending) {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      handleFocusTrap(e, panelRef.current);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, pending, onClose]);
+    if (state.ok) onSaved(creating, publishedRef.current?.value !== "0");
+  }, [state, creating, onSaved]);
 
-  useEffect(() => {
-    if (state.ok) {
-      onClose();
-      router.refresh();
-    }
-  }, [state, onClose, router]);
+  /** El botón elegido define si se publica o queda como borrador (solo al crear). */
+  function choose(draft: boolean) {
+    if (publishedRef.current) publishedRef.current.value = draft ? "0" : "1";
+    setAsDraft(draft);
+  }
 
-  if (!open || !item) return null;
-
-  return createPortal(
-    <div
-      role="presentation"
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--overlay)] p-4"
-      onClick={() => {
-        if (!pending) onClose();
-      }}
-    >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={`${cardClass} max-h-[min(90dvh,720px)] w-full max-w-xl overflow-y-auto p-6`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2
-          id={titleId}
-          className="text-xl font-bold text-[var(--foreground)]"
-        >
-          Editar publicación
-        </h2>
-        <AreaDraftBoundary savedVersion={item.id}><form onSubmit={action} className="mt-5 space-y-4">
-          <input type="hidden" name="id" value={item.id} />
-          <CardImagePicker
-            id={`${formId}-image`}
-            name="image"
-            imageUrl={item.imageUrl}
-            disabled={pending}
-          />
-          <GestionEditorFields id={formId} title={title} setTitle={setTitle} summary={summary} setSummary={setSummary} disabled={pending} areaSlug={areaSlug} setAreaSlug={setAreaSlug} fixedAreaSlug={fixedAreaSlug} destinations={destinations}/>
-          {state.error ? (
-            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-              {state.error}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={pending}
-              className={btnSecondary}
-            >
-              Cancelar
-            </button>
-            <button type="submit" disabled={pending} className={btnPrimary}>
+  return (
+    <Dialog
+      open
+      variant="panel"
+      onClose={close}
+      busy={pending}
+      title={creating ? "Nuevo destacado" : "Editar destacado"}
+      description={creating ? "Publicalo ahora o guardalo como borrador para revisarlo después." : undefined}
+      initialFocus="input[name='title']"
+      footer={
+        <>
+          <button type="button" onClick={close} disabled={pending} className="btn btn-ghost">
+            Cancelar
+          </button>
+          {creating ? (
+            <button type="submit" form={formId} disabled={pending} onClick={() => choose(true)} className="btn btn-secondary">
               <PendingLabel
-                pending={pending}
-                idle="Guardar"
+                pending={pending && asDraft}
+                idle={<ShortLabel long="Guardar como borrador" short="Borrador" />}
                 busyLabel="Guardando…"
+                variant="muted"
               />
             </button>
+          ) : null}
+          <button type="submit" form={formId} disabled={pending} onClick={() => choose(false)} className="btn btn-primary">
+            <PendingLabel
+              pending={pending && !asDraft}
+              idle={creating ? "Publicar" : "Guardar cambios"}
+              busyLabel={creating ? "Publicando…" : "Guardando…"}
+            />
+          </button>
+        </>
+      }
+    >
+      <AreaDraftBoundary savedVersion={item?.id ?? "nuevo"}>
+        <form ref={formRef} id={formId} onSubmit={submit} className="grid min-w-0 gap-3">
+          {item ? <input type="hidden" name="id" value={item.id} /> : null}
+          {creating ? <input ref={publishedRef} type="hidden" name="published" defaultValue="1" /> : null}
+          {state.error ? (
+            <p role="alert" className="banner banner-danger">
+              <IconAlert className="mt-0.5 shrink-0" />
+              <span className="min-w-0">{state.error}</span>
+            </p>
+          ) : null}
+          <div className="min-w-0">
+            <p className="field-label">Imagen</p>
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="w-32 shrink-0 sm:w-40">
+                <CardImagePicker
+                  id={`${formId}-image`}
+                  name="image"
+                  imageUrl={item?.imageUrl}
+                  required={creating}
+                  disabled={pending}
+                />
+              </div>
+              <p className="min-w-0 pt-1 text-xs text-[var(--muted)]">
+                {creating
+                  ? "Obligatoria. JPG, PNG o WebP de hasta 20 MB."
+                  : storageReady
+                    ? "Elegí otra solo si querés reemplazar la actual."
+                    : "No se puede cambiar hasta que esté configurado el almacenamiento."}
+              </p>
+            </div>
           </div>
-        </form></AreaDraftBoundary>
-      </div>
-    </div>,
-    document.body,
+          <GestionEditorFields
+            id={formId}
+            title={title}
+            setTitle={setTitle}
+            summary={summary}
+            setSummary={setSummary}
+            disabled={pending}
+            areaSlug={areaSlug}
+            setAreaSlug={setAreaSlug}
+            fixedAreaSlug={fixedAreaSlug}
+            destinations={destinations}
+          />
+        </form>
+      </AreaDraftBoundary>
+      {dialog}
+    </Dialog>
   );
 }
 
 export function GestionesAdminClient({
   items,
   storageReady,
-  destinations, fixedAreaSlug,
+  destinations,
+  fixedAreaSlug,
 }: {
   items: SiteGestionDTO[];
   storageReady: boolean;
-  destinations:GestionDestination[]; fixedAreaSlug?:string;
+  destinations: GestionDestination[];
+  fixedAreaSlug?: string;
 }) {
-  const router = useRouter();
-  const formId = useId();
-  const composerId = useId();
-  const composerButtonId = `${composerId}-button`;
-  const [createState, createAction, createPending] = usePreservedFormAction(
-    createGestionAction,
-    {} as GestionActionState,
-  );
-  const [pickerEpoch, setPickerEpoch] = useState(0);
-  const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
-  const [areaSlug,setAreaSlug]=useState(fixedAreaSlug??"");
-  const [listPending,startList]=useTransition();
-  const [toggleId,setToggleId]=useState<string|null>(null);
-  const [deleteError,setDeleteError]=useState<string|null>(null);
-  const [editing, setEditing] = useState<SiteGestionDTO | null>(null);
+  const toast = useToast();
+  const [panel, setPanel] = useState<{ item: SiteGestionDTO | null } | null>(null);
   const [deleting, setDeleting] = useState<SiteGestionDTO | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletePending, startDelete] = useTransition();
-  const [listError, setListError] = useState<string | null>(null);
-  const [composerOpen, setComposerOpen] = useState(false);
+  const [togglePending, startToggle] = useTransition();
+  const [toggleId, setToggleId] = useState<string | null>(null);
+  const busy = togglePending || deletePending;
 
-
-  useEffect(() => {
-    if (createState.ok) {
-      setTitle("");
-      setSummary("");
-      setPickerEpoch((n) => n + 1);
-      setComposerOpen(false);
-      router.refresh();
-      return;
-    }
-    if (createState.error) setComposerOpen(true);
-  }, [createState, router]);
+  const closePanel = useCallback(() => setPanel(null), []);
+  // Las acciones revalidan la sección: la lista se actualiza sola, sin `router.refresh()`.
+  const handleSaved = useCallback(
+    (created: boolean, published: boolean) => {
+      setPanel(null);
+      toast.success(created ? (published ? "Destacado publicado" : "Borrador guardado. No se muestra en el sitio.") : "Cambios guardados");
+    },
+    [toast],
+  );
 
   function confirmDelete() {
-    if(!deleting)return; const id=deleting.id;setDeleteError(null);
-    startDelete(async()=>{try{const result=await deleteGestionAction(id);if(result.error){setDeleteError(result.error);return}setDeleting(null);router.refresh()}catch(error){setDeleteError(formRequestError(error))}});
+    if (!deleting) return;
+    const id = deleting.id;
+    setDeleteError(null);
+    startDelete(async () => {
+      try {
+        const result = await deleteGestionAction(id);
+        if (result.error) {
+          setDeleteError(result.error);
+          return;
+        }
+        setDeleting(null);
+        toast.success("Destacado eliminado");
+      } catch (error) {
+        setDeleteError(formRequestError(error));
+      }
+    });
   }
-  function runToggle(item:SiteGestionDTO){
-    setToggleId(item.id);setListError(null);
-    startList(async()=>{try{const result=await setGestionPublishedAction(item.id,!item.published);if(result.error){setListError(result.error);return}router.refresh()}catch(error){setListError(formRequestError(error))}});
+
+  function runToggle(item: SiteGestionDTO) {
+    setToggleId(item.id);
+    startToggle(async () => {
+      try {
+        const result = await setGestionPublishedAction(item.id, !item.published);
+        if (result.error) {
+          toast.error(result.error);
+          return;
+        }
+        toast.success(item.published ? "Destacado oculto" : "Destacado visible en el sitio");
+      } catch (error) {
+        toast.error(formRequestError(error));
+      }
+    });
   }
+
+  const newButton = (
+    <button
+      type="button"
+      onClick={() => setPanel({ item: null })}
+      disabled={!storageReady}
+      aria-describedby={storageReady ? undefined : "destacados-sin-almacenamiento"}
+      className="btn btn-primary shrink-0"
+    >
+      <IconPlus />
+      <ShortLabel long="Nuevo destacado" short="Nuevo" />
+    </button>
+  );
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-3">
       {!storageReady ? (
-        <p
-          className="rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-[var(--foreground)]"
-          role="status"
-        >
-          Falta configurar R2. Podés armar el texto, pero la imagen no se va a
-          guardar hasta que esté el almacenamiento.
+        <p id="destacados-sin-almacenamiento" role="status" className="banner banner-warning">
+          <IconAlert className="mt-0.5 shrink-0 text-[var(--warning)]" />
+          <span className="min-w-0">
+            Falta configurar el almacenamiento de imágenes (R2). Hasta que esté listo no se pueden publicar
+            destacados nuevos ni cambiar la imagen de los que ya están.
+          </span>
         </p>
       ) : null}
 
-      <AreaDraftBoundary savedVersion={pickerEpoch}>
-        <section className={`${panelClass} transition-[padding] duration-200 ease-out motion-reduce:transition-none ${composerOpen ? "" : "!py-3"}`}>
-          <h2 className={sectionTitleClass}>
-            <button
-              type="button"
-              id={composerButtonId}
-              aria-expanded={composerOpen}
-              aria-controls={composerId}
-              onClick={() => setComposerOpen((open) => !open)}
-              className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left outline-none focus-visible:ring-2! focus-visible:ring-[var(--ring)]!"
-            >
-              Nueva publicación
-              <ComposerChevron open={composerOpen} />
-            </button>
-          </h2>
-          <AnimatedCollapse open={composerOpen} id={composerId} labelledBy={composerButtonId}>
-            <form
-              onSubmit={createAction}
-              className="mt-6 space-y-4"
-            >
-              <div className="grid gap-5 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] lg:items-stretch">
-                <CardImagePicker
-                  key={pickerEpoch}
-                  id={`${formId}-image`}
-                  name="image"
-                  required
-                  disabled={createPending}
-                  matchFields
-                />
-                <GestionEditorFields key={pickerEpoch} id={formId} title={title} setTitle={setTitle} summary={summary} setSummary={setSummary} disabled={createPending} areaSlug={areaSlug} setAreaSlug={setAreaSlug} fixedAreaSlug={fixedAreaSlug} destinations={destinations}/>
-              </div>
-              {createState.error ? (
-                <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-                  {createState.error}
-                </p>
-              ) : null}
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={createPending || !storageReady}
-                  className={btnPrimary}
-                >
-                  <PendingLabel
-                    pending={createPending}
-                    idle="Publicar"
-                    busyLabel="Publicando…"
-                  />
-                </button>
-              </div>
-            </form>
-          </AnimatedCollapse>
-        </section>
-      </AreaDraftBoundary>
-
-      <section>
-        <SectionHeading title="En el sitio" count={items.length} />
-        {listError ? (
-          <p className="mt-3 text-sm text-red-600 dark:text-red-400" role="alert">
-            {listError}
-          </p>
-        ) : null}
-        {items.length === 0 ? (
-          <div
-            className={`${cardClass} mt-5 px-6 py-14 text-center text-sm text-[var(--muted)]`}
-          >
-            Todavía no hay publicaciones. Cargá la primera con el formulario de
-            arriba.
+      {items.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            title="Todavía no hay destacados"
+            description="Son publicaciones con imagen que se muestran en el inicio del sitio o en la página de un área."
+            action={
+              <button
+                type="button"
+                onClick={() => setPanel({ item: null })}
+                disabled={!storageReady}
+                aria-describedby={storageReady ? undefined : "destacados-sin-almacenamiento"}
+                className="btn btn-primary"
+              >
+                <IconPlus />
+                Nuevo destacado
+              </button>
+            }
+          />
+        </div>
+      ) : (
+        <section aria-labelledby="destacados-en-el-sitio" className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <h2 id="destacados-en-el-sitio" className="section-title">
+                En el sitio
+              </h2>
+              <p className="text-[13px] text-[var(--muted)]">
+                {items.length} {items.length === 1 ? "publicación" : "publicaciones"}
+              </p>
+            </div>
+            {newButton}
           </div>
-        ) : (
-          <ul className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
-            {items.map((item, index) => (
-              <GestionListItem
+          <ul className="card row-list">
+            {items.map((item) => (
+              <GestionRow
                 key={item.id}
                 item={item}
-                featured={index === 0}
-                togglePending={listPending&&toggleId===item.id}
-                busy={listPending||deletePending}
-                destination={destinations.find(option=>option.value===(item.areaSlug??""))?.label??item.areaSlug??"Inicio"}
-                onEdit={() => setEditing(item)}
+                destination={
+                  destinations.find((option) => option.value === (item.areaSlug ?? ""))?.label ??
+                  item.areaSlug ??
+                  "Inicio"
+                }
+                togglePending={togglePending && toggleId === item.id}
+                busy={busy}
+                onEdit={() => setPanel({ item })}
                 onToggle={() => runToggle(item)}
-                onDelete={() => {setDeleteError(null);setDeleting(item)}}
+                onDelete={() => {
+                  setDeleteError(null);
+                  setDeleting(item);
+                }}
               />
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
-      {editing ? (
-        <EditDialog
-          key={editing.id}
-          item={editing}
-          open
+      {panel ? (
+        <GestionPanel
+          key={panel.item?.id ?? "nuevo"}
+          item={panel.item}
           destinations={destinations}
           fixedAreaSlug={fixedAreaSlug}
-          onClose={() => setEditing(null)}
+          storageReady={storageReady}
+          onClose={closePanel}
+          onSaved={handleSaved}
         />
       ) : null}
       <ConfirmDeleteDialog
@@ -419,11 +412,9 @@ export function GestionesAdminClient({
           if (!deletePending) setDeleting(null);
         }}
         onConfirm={confirmDelete}
-        title="Eliminar publicación"
+        title="Eliminar destacado"
         description={
-          deleting
-            ? `Se saca “${deleting.title}” de la página oficial y se borra la imagen.`
-            : undefined
+          deleting ? `Se saca “${deleting.title}” del sitio y se borra la imagen. No se puede deshacer.` : undefined
         }
         pending={deletePending}
         error={deleteError}

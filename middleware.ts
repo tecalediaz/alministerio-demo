@@ -16,8 +16,13 @@ import {
   verifyAccountsGateToken,
 } from "@/lib/auth/accounts-gate-token";
 import { isPublicPath, publicRewriteFor } from "@/lib/auth/public-paths";
-
-const AUTH_PATHS = ["/login", "/register"];
+import {
+  AUTH_PATHS,
+  isAuthPath,
+  isRecoveryPath,
+  noAccessRedirectPath,
+  shouldCheckSessionFreshness,
+} from "@/lib/auth/middleware-paths";
 
 function clearAccountsGateCookies(res: NextResponse) {
   res.cookies.delete(ACCOUNTS_GATE_COOKIE);
@@ -78,6 +83,11 @@ async function sessionCookieIsStale(request: NextRequest): Promise<boolean> {
   }
 }
 
+/** Sin permiso: vuelve al destino con `?aviso=sin-acceso` para que el panel muestre el motivo. */
+function redirectNoAccess(request: NextRequest, target: string) {
+  return respond(request, NextResponse.redirect(new URL(noAccessRedirectPath(target), request.url)));
+}
+
 function redirectToLoginClearStaleSession(
   request: NextRequest,
   pathname: string,
@@ -99,18 +109,29 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (isPublicPath(pathname)) {
+  if (isPublicPath(pathname) || isRecoveryPath(pathname)) {
     return respond(request, NextResponse.next());
   }
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
-  if (session && (await sessionCookieIsStale(request))) {
+  if (
+    session &&
+    shouldCheckSessionFreshness(pathname, request) &&
+    (await sessionCookieIsStale(request))
+  ) {
+    if (isAuthPath(pathname)) {
+      // Se muestra el ingreso sin la cookie vieja y sin perder `next`.
+      const res = NextResponse.next();
+      res.cookies.delete(SESSION_COOKIE);
+      clearAccountsGateCookies(res);
+      return res;
+    }
     return redirectToLoginClearStaleSession(request, pathname);
   }
 
-  if (session && AUTH_PATHS.includes(pathname)) {
+  if (session && isAuthPath(pathname)) {
     return respond(request, NextResponse.redirect(new URL(safeSessionNextPath(session, request.nextUrl.searchParams.get("next")), request.url)));
   }
 
@@ -130,12 +151,12 @@ export async function middleware(request: NextRequest) {
     session &&
     !hasPermission(session, "route.users")
   ) {
-    return respond(request, NextResponse.redirect(new URL(defaultSessionPath(session), request.url)));
+    return redirectNoAccess(request, defaultSessionPath(session));
   }
 
   if (session && isAccountsSectionPath(pathname)) {
     if (!canAccessPortfoliosArea(session)) {
-      return respond(request, NextResponse.redirect(new URL(defaultSessionPath(session), request.url)));
+      return redirectNoAccess(request, defaultSessionPath(session));
     }
     if (!isAccountsUnlockPath(pathname)) {
       const gate = request.cookies.get(ACCOUNTS_GATE_COOKIE)?.value;
@@ -162,10 +183,7 @@ export async function middleware(request: NextRequest) {
     !hasPermission(session, "route.accounts_new") &&
     (pathname === "/accounts/new" || pathname.startsWith("/accounts/new/"))
   ) {
-    return respond(
-      request,
-      NextResponse.redirect(new URL("/accounts", request.url)),
-    );
+    return redirectNoAccess(request, "/accounts");
   }
 
   if (
@@ -173,10 +191,7 @@ export async function middleware(request: NextRequest) {
     !hasPermission(session, "route.accounts_tabla") &&
     (pathname === "/accounts/tabla" || pathname.startsWith("/accounts/tabla/"))
   ) {
-    return respond(
-      request,
-      NextResponse.redirect(new URL("/accounts", request.url)),
-    );
+    return redirectNoAccess(request, "/accounts");
   }
 
   /** Ya no existe ficha por slug (/accounts/deportes, etc.): solo lista y vista tabular. */
@@ -198,11 +213,11 @@ export async function middleware(request: NextRequest) {
     !canAccessPortfoliosArea(session) &&
     pathname.startsWith("/accounts")
   ) {
-    return respond(request, NextResponse.redirect(new URL(defaultSessionPath(session), request.url)));
+    return redirectNoAccess(request, defaultSessionPath(session));
   }
 
   if (session && !sessionMayAccessPath(session, pathname)) {
-    return respond(request, NextResponse.redirect(new URL(defaultSessionPath(session), request.url)));
+    return redirectNoAccess(request, defaultSessionPath(session));
   }
 
   return respond(request, NextResponse.next());

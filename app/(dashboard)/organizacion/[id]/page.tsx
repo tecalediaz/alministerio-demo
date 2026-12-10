@@ -1,13 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
-import { PendingLink } from "@/components/pending-link";
 import { AreaCatalogForm } from "@/components/areas/area-catalog-form";
 import { getDb } from "@/db";
-import { canManageAreaCatalog } from "@/lib/areas/catalog";
+import { AREA_NEED_LABEL, canManageAreaCatalog } from "@/lib/areas/catalog";
 import { createAreaStore } from "@/lib/areas/store";
 import { getSession } from "@/lib/auth/session";
 import { r2Configured } from "@/lib/r2";
-import { btnSecondary } from "@/lib/ui/styles";
 
 export const dynamic = "force-dynamic";
 
@@ -26,14 +24,12 @@ export default async function AreaCatalogDetailPage({
   if (!record) notFound();
 
   return (
-    <div className="w-full pb-12">
+    <div className="w-full space-y-4">
       <PageHeader
         title={record.area.name}
-        actions={
-          <PendingLink href="/organizacion" className={btnSecondary}>
-            Volver
-          </PendingLink>
-        }
+        description={`${record.area.kind} · ${AREA_NEED_LABEL[record.area.need]}`}
+        backHref="/organizacion"
+        backLabel="Áreas"
       />
       <AreaCatalogForm
         area={record.area}

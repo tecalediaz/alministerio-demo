@@ -1,21 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useState, useSyncExternalStore, useTransition } from "react";
 import { sendMetaReplyAction } from "@/app/actions/meta";
 import { PendingLabel } from "@/components/button-spinner";
 import { metaCaseControls, sendFailurePrefix } from "@/lib/meta/cases";
 import { MESSAGE_STATUSES, type MessageStatus } from "@/lib/messages/workflow";
-import { btnPrimary } from "@/lib/ui/styles";
-import { MessageErrorDialog } from "./message-error-dialog";
+import { IconExternal, IconSend } from "@/components/ui/icons";
+import type { MetaCaseInfo } from "@/lib/messages/board-row";
 
-export type MetaCaseInfo = {
-  conversationId: string;
-  platform: "INSTAGRAM" | "FACEBOOK";
-  pageId: string;
-  lastInboundAt: string | null;
-  sendError: string | null;
-};
+export type { MetaCaseInfo } from "@/lib/messages/board-row";
 
 const noSubscription = () => () => {};
 
@@ -29,7 +22,6 @@ function asStatus(value: string): MessageStatus {
  * para que el server y el cliente no muestren algo distinto.
  */
 export function MetaReplyControls({ caseId, meta, status, replyText }: { caseId: string; meta: MetaCaseInfo; status: string; replyText: string | null }) {
-  const router = useRouter();
   const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
   const [sending, startSending] = useTransition();
   const [error, setError] = useState("");
@@ -44,9 +36,9 @@ export function MetaReplyControls({ caseId, meta, status, replyText }: { caseId:
   });
 
   if (controls.mode === "messenger") {
-    return <div className="mt-3 space-y-1 text-sm">
-      <p className="leading-relaxed text-[var(--muted)]">Facebook no deja responder desde AlMinisterio. Copiá la respuesta y enviala desde Meta Business Suite.</p>
-      <a href={controls.inboxUrl} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] underline">Abrir la bandeja de la Página</a>
+    return <div className="banner banner-info mt-3 flex-col sm:flex-row sm:items-center sm:justify-between">
+      <p className="min-w-0 leading-relaxed">Facebook no deja responder desde AlMinisterio. Copiá la respuesta y enviala desde Meta Business Suite.</p>
+      <a href={controls.inboxUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm shrink-0"><IconExternal />Abrir Business Suite</a>
     </div>;
   }
 
@@ -61,18 +53,19 @@ export function MetaReplyControls({ caseId, meta, status, replyText }: { caseId:
       } catch {
         setError("No pudimos confirmar el envío. Actualizá la página y revisá la conversación antes de volver a intentar.");
       }
-      router.refresh();
+      // La acción ya revalida /mensajes: la tarjeta se actualiza sola, sin otra recarga.
     });
   }
 
   return <div className="mt-3 space-y-2">
-    {meta.sendError && <p className="text-sm leading-relaxed text-[var(--destructive)]">{sendFailurePrefix(meta.sendError)}{meta.sendError}</p>}
-    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-      {sendBlock && <p id={reasonId} className="text-sm leading-relaxed text-[var(--muted)]">{sendBlock}</p>}
-      <button type="button" className={btnPrimary} disabled={!hydrated || sending || sendBlock !== null} aria-describedby={sendBlock ? reasonId : undefined} onClick={send}>
-        <PendingLabel pending={sending} idle="Enviar por Instagram" busyLabel="Enviando…" />
+    {meta.sendError && <p className="banner banner-danger">{sendFailurePrefix(meta.sendError)}{meta.sendError}</p>}
+    {error && <p role="alert" className="banner banner-danger">{error}</p>}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <button type="button" className="btn btn-secondary btn-sm" disabled={!hydrated || sending || sendBlock !== null} aria-describedby={sendBlock ? reasonId : undefined} onClick={send}>
+        {!sending && <IconSend />}
+        <PendingLabel pending={sending} idle="Enviar por Instagram" busyLabel="Enviando…" variant="muted" />
       </button>
+      {sendBlock && <p id={reasonId} className="min-w-0 text-[13px] leading-relaxed text-[var(--muted)]">{sendBlock}</p>}
     </div>
-    {error && <MessageErrorDialog error={error} onClose={() => setError("")} />}
   </div>;
 }

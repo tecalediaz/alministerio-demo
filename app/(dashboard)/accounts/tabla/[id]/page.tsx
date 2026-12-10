@@ -1,5 +1,4 @@
 
-import { PendingLink } from "@/components/pending-link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -10,8 +9,6 @@ import {
   canManageSocialAccountDocs,
 } from "@/lib/auth/roles";
 import { getSession } from "@/lib/auth/session";
-import { PageHeader } from "@/components/page-header";
-import { btnSecondary } from "@/lib/ui/styles";
 import { AccountsDataTableClient } from "../accounts-data-table-client";
 import { AccountsTablaAccountPageSkeleton } from "../accounts-tabla-skeleton";
 import type { SerializedAccountTableRow } from "../accounts-tabla-types";
@@ -48,27 +45,12 @@ async function TablaSingleAccountBody({ id }: { id: string }) {
   ];
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4">
-      <PageHeader
-        title={`Cuentas · ${row.name}`}
-        actions={
-          <>
-            <PendingLink href="/accounts/tabla" prefetch className={btnSecondary}>
-              Todas
-            </PendingLink>
-            <PendingLink href="/accounts" prefetch className={btnSecondary}>
-              Volver
-            </PendingLink>
-          </>
-        }
-      />
-
-      <AccountsDataTableClient
-        rows={serialized}
-        isAdmin={isAdmin}
-        initialColumnPrefs={initialColumnPrefs}
-      />
-    </div>
+    <AccountsDataTableClient
+      rows={serialized}
+      isAdmin={isAdmin}
+      initialColumnPrefs={initialColumnPrefs}
+      single
+    />
   );
 }
 

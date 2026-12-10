@@ -121,8 +121,10 @@ test("allocated slug suffix stays within eighty characters", () => {
 });
 
 test("delete is refused while editorial rows remain and suggestions disappear once created", () => {
-  assert.equal(areaDeleteDecision({ tramites: 0, destacados: 0 }).ok, true);
-  assert.equal(areaDeleteDecision({ tramites: 0, destacados: 1 }).ok, false);
+  assert.equal(areaDeleteDecision({ tramites: 0, destacados: 0, solicitudes: 0, eventos: 0 }).ok, true);
+  assert.equal(areaDeleteDecision({ tramites: 0, destacados: 1, solicitudes: 0, eventos: 0 }).ok, false);
+  assert.equal(areaDeleteDecision({ tramites: 0, destacados: 0, solicitudes: 1, eventos: 0 }).ok, false);
+  assert.equal(areaDeleteDecision({ tramites: 0, destacados: 0, solicitudes: 0, eventos: 1 }).ok, false);
   assert.equal(canManageAreaCatalog("area"), false);
   assert.equal(canManageAreaCatalog("redes_sistemas"), false);
   assert.equal(canManageAreaCatalog("admin"), true);

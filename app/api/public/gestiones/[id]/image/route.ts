@@ -4,7 +4,10 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { siteGestiones } from "@/db/schema";
 import { resolveGestionImageKey } from "@/lib/gestiones";
-import { getObjectWebStreamR2, headObjectR2 } from "@/lib/r2";
+import { canManageGestionScope } from "@/lib/gestiones-access";
+import { getSession } from "@/lib/auth/session";
+import { loadAreaOptions } from "@/lib/areas/runtime";
+import { getObjectWithTypeR2 } from "@/lib/r2-object";
 
 export const runtime = "nodejs";
 
@@ -19,28 +22,32 @@ export async function GET(
 
   const db = getDb();
   const [row] = await db
-    .select({ id: siteGestiones.id, imageKey: siteGestiones.imageKey })
+    .select({ id: siteGestiones.id, imageKey: siteGestiones.imageKey, areaSlug: siteGestiones.areaSlug, published: siteGestiones.published })
     .from(siteGestiones)
     .where(eq(siteGestiones.id, id))
     .limit(1);
   if (!row) {
     return new NextResponse("Not found", { status: 404 });
   }
+  // Sin publicar, solo la ve quien puede editar ese destacado (vista previa en el panel).
+  if (!row.published) {
+    const session = await getSession();
+    if (!session || !canManageGestionScope(session, row.areaSlug, await loadAreaOptions())) {
+      return new NextResponse("Not found", { status: 404 });
+    }
+  }
 
   const key = resolveGestionImageKey(id, row.imageKey);
   if (!key) return new NextResponse("Not found", { status: 404 });
-  const [head, stream] = await Promise.all([
-    headObjectR2(key),
-    getObjectWebStreamR2(key),
-  ]);
-  if (!stream) {
+  const object = await getObjectWithTypeR2(key);
+  if (!object) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  return new NextResponse(stream, {
+  return new NextResponse(object.stream, {
     headers: {
-      "Content-Type": head?.contentType || "image/webp",
-      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+      "Content-Type": object.contentType || "image/webp",
+      "Cache-Control": row.published ? "public, max-age=3600, stale-while-revalidate=86400" : "private, no-store",
     },
   });
 }

@@ -1,10 +1,10 @@
-
-import { PendingLink } from "@/components/pending-link";
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { PendingLink } from "@/components/pending-link";
 import { SectionHeading } from "@/components/section-heading";
-import { btnGhost, cardClass, sectionClass } from "@/lib/ui/styles";
+import { IconChevronRight } from "@/components/ui/icons";
+import { ShortLabel } from "@/components/ui/label";
 
 export type HomeAgendaItem = {
   id: string;
@@ -14,172 +14,194 @@ export type HomeAgendaItem = {
 };
 
 export type HomeStat = {
-  href: string;
+  /** Sin `href` la cifra se muestra como dato, sin enlace. */
+  href?: string;
   label: string;
   hint: string;
   value: number;
 };
 
-export type HomeAccess = {
+export type HomePendingItem = {
+  /** Clave única: varios pendientes pueden llevar al mismo lugar. */
+  id: string;
   href: string;
   label: string;
-  hint: string;
+  count: number;
+  /** Aclaración corta debajo del título. */
+  hint?: string;
+};
+
+/** Consulta de Instagram con la ventana de 24 h abierta: se muestra cuánto queda. */
+export type HomeExpiringItem = {
+  id: string;
+  href: string;
+  title: string;
+  /** "hace 3 h · quedan 21 h" */
+  detail: string;
+  urgent: boolean;
 };
 
 export type HomeViewProps = {
   greeting: string;
   firstName: string;
   dateLabel: string;
+  /** Pendientes con contador mayor a cero. */
+  pending: HomePendingItem[];
+  /** Instagram por vencer (los más cercanos primero) y cuántos hay en total. */
+  expiring?: HomeExpiringItem[];
+  expiringTotal?: number;
   agenda: HomeAgendaItem[];
   stats: HomeStat[];
-  accesses: HomeAccess[];
-  pendingSignups: number;
 };
 
-const linkSurface =
-  "outline-none transition-colors hover:bg-[var(--muted-bg)]/40 focus-visible:bg-[var(--muted-bg)]/40";
+function StatCell({ stat }: { stat: HomeStat }) {
+  const body = (
+    <>
+      <span className="block text-lg font-semibold leading-tight tabular-nums text-[var(--foreground)]">
+        {stat.value}
+      </span>
+      <span className="mt-0.5 block text-[13px] font-medium text-[var(--foreground)]">
+        {stat.label}
+      </span>
+      <span className="block text-xs text-[var(--muted)] max-sm:hidden">{stat.hint}</span>
+    </>
+  );
+  const cell = "card block h-full px-3 py-2.5";
+  if (!stat.href) return <div className={cell}>{body}</div>;
+  return (
+    <Link
+      href={stat.href}
+      className={`${cell} transition-colors hover:bg-[var(--muted-bg)]`}
+    >
+      {body}
+    </Link>
+  );
+}
 
 export function HomeView({
   greeting,
   firstName,
   dateLabel,
+  pending,
+  expiring = [],
+  expiringTotal = 0,
   agenda,
   stats,
-  accesses,
-  pendingSignups,
 }: HomeViewProps) {
   return (
-    <div className="pb-12">
-      <PageHeader title="Hoy" />
+    <div className="pb-10">
+      <PageHeader title={`${greeting}, ${firstName}`} description={dateLabel} />
 
-      <p className="mt-6 text-lg font-semibold tracking-tight text-[var(--foreground)] sm:text-xl">
-        {greeting}, {firstName}
-      </p>
-      <p className="mt-1 text-sm text-[var(--muted)]">{dateLabel}</p>
-
-      {pendingSignups > 0 ? (
-        <Link
-          href="/users?tab=pendientes"
-          className={`mt-6 flex items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--accent)]/10 px-4 py-3 ${linkSurface}`}
-        >
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-[var(--foreground)]">
-              {pendingSignups === 1
-                ? "Hay 1 alta pendiente"
-                : `Hay ${pendingSignups} altas pendientes`}
-            </span>
-            <span className="mt-0.5 block text-sm text-[var(--muted)]">
-              Revisalas en Usuarios.
-            </span>
-          </span>
-          <span className="shrink-0 text-sm font-medium text-[var(--accent)]">
-            Ir
-          </span>
-        </Link>
-      ) : null}
-
-      <div className="mt-8 grid items-start gap-8 lg:grid-cols-12">
-        <section className="min-w-0 lg:col-span-8">
-          <SectionHeading
-            title="Hoy en agenda"
-            count={agenda.length}
-            actions={
-              <PendingLink href="/al-calendario" className={btnGhost}>
-                Abrir calendario
-              </PendingLink>
-            }
-          />
-          <div className={`${sectionClass} mt-4`}>
-            {agenda.length === 0 ? (
-              <EmptyState
-                title="Nada cargado para hoy"
-                description="Cuando haya eventos en el calendario, aparecen acá."
-                action={
-                  <PendingLink href="/al-calendario" className={btnGhost}>
-                    Ir al calendario
-                  </PendingLink>
-                }
-              />
+      <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-6">
+        <div className="grid min-w-0 gap-5">
+          <section aria-labelledby="home-pending">
+            <h2 id="home-pending" className="section-title">
+              Para resolver
+            </h2>
+            {pending.length === 0 ? (
+              <p className="mt-1 text-[13px] text-[var(--muted)]">No hay nada pendiente</p>
             ) : (
-              <ul>
-                {agenda.map((item, index) => (
-                  <li
-                    key={item.id}
-                    className={`flex items-baseline justify-between gap-4 px-4 py-3 ${
-                      index < agenda.length - 1
-                        ? "border-b border-[var(--border)]/60"
-                        : ""
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-[var(--foreground)]">
-                        {item.title}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[var(--muted)]">
-                        {item.kindLabel}
-                      </p>
-                    </div>
-                    <p className="shrink-0 text-sm tabular-nums text-[var(--muted)]">
-                      {item.when}
-                    </p>
+              <ul className="card row-list mt-2 overflow-hidden">
+                {pending.map((item) => (
+                  <li key={item.id}>
+                    <Link href={item.href} className="row">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-[var(--foreground)]">{item.label}</span>
+                        {item.hint ? <span className="block text-xs text-[var(--muted)]">{item.hint}</span> : null}
+                      </span>
+                      <span className="count count-alert">{item.count}</span>
+                      <IconChevronRight size={16} className="shrink-0 text-[var(--muted)]" />
+                    </Link>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
-        </section>
+          </section>
+
+          {expiring.length > 0 ? (
+            <section>
+              <SectionHeading
+                title="Instagram por vencer"
+                description="Se puede responder hasta 24 h después del último mensaje de la persona."
+                count={expiringTotal}
+                actions={
+                  <PendingLink href="/mensajes" className="btn btn-ghost btn-sm">
+                    <ShortLabel long="Abrir Mensajes" short="Mensajes" />
+                  </PendingLink>
+                }
+              />
+              <ul className="card row-list mt-2 overflow-hidden">
+                {expiring.map((item) => (
+                  <li key={item.id}>
+                    <Link href={item.href} className="row">
+                      <span className="min-w-0 flex-1 text-sm font-medium text-[var(--foreground)] [overflow-wrap:anywhere]">
+                        {item.title}
+                      </span>
+                      <span
+                        className={`shrink-0 text-[13px] tabular-nums ${item.urgent ? "font-medium text-[var(--warning)]" : "text-[var(--muted)]"}`}
+                      >
+                        {item.detail}
+                      </span>
+                      <IconChevronRight size={16} className="shrink-0 text-[var(--muted)]" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section>
+            <SectionHeading
+              title="Agenda de hoy"
+              count={agenda.length}
+              actions={
+                <PendingLink href="/al-calendario" className="btn btn-ghost btn-sm">
+                  <ShortLabel long="Abrir calendario" short="Calendario" />
+                </PendingLink>
+              }
+            />
+            <div className="card mt-2 overflow-hidden">
+              {agenda.length === 0 ? (
+                <EmptyState
+                  title="No hay eventos para hoy"
+                  description="Los eventos del calendario con fecha de hoy aparecen acá."
+                />
+              ) : (
+                <ul className="row-list">
+                  {agenda.map((item) => (
+                    <li key={item.id} className="row items-baseline">
+                      <span className="w-[6.5rem] shrink-0 text-[13px] tabular-nums text-[var(--muted)]">
+                        {item.when}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-[var(--foreground)] [overflow-wrap:anywhere]">
+                          {item.title}
+                        </span>
+                        <span className="block text-xs text-[var(--muted)]">{item.kindLabel}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </div>
 
         {stats.length > 0 ? (
-          <section className="min-w-0 lg:col-span-4">
-            <SectionHeading title="Cifras" />
-            <ul className="mt-4 flex flex-col gap-3">
+          <section className="min-w-0" aria-labelledby="home-summary">
+            <h2 id="home-summary" className="section-title">
+              Resumen
+            </h2>
+            <ul className="mt-2 grid grid-cols-2 gap-2">
               {stats.map((stat) => (
-                <li key={stat.href}>
-                  <Link
-                    href={stat.href}
-                    className={`flex items-baseline justify-between gap-4 ${cardClass} px-4 py-3 ${linkSurface}`}
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium text-[var(--foreground)]">
-                        {stat.label}
-                      </span>
-                      <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                        {stat.hint}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-2xl font-semibold tabular-nums tracking-tight text-[var(--foreground)]">
-                      {stat.value}
-                    </span>
-                  </Link>
+                <li key={stat.label}>
+                  <StatCell stat={stat} />
                 </li>
               ))}
             </ul>
           </section>
         ) : null}
       </div>
-
-      {accesses.length > 0 ? (
-        <section className="mt-8">
-          <SectionHeading title="Accesos" />
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {accesses.map((item) => (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className={`block h-full ${cardClass} px-4 py-3 ${linkSurface}`}
-                >
-                  <span className="block text-sm font-medium text-[var(--foreground)]">
-                    {item.label}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                    {item.hint}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
     </div>
   );
 }

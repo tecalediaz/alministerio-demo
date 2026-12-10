@@ -24,9 +24,12 @@ export function DashboardScrollArea({
     pathname === "/al-calendario" ||
     (pathname != null && pathname.startsWith("/al-calendario/"));
   const lockViewport = calendarioViewportLock;
+  /* Calendario y tablas de credenciales usan todo el ancho; el resto se lee mejor acotado. */
+  const wide = calendarioViewportLock || (pathname != null && pathname.startsWith("/accounts/tabla"));
+  const maxWidth = wide ? "max-w-[1600px]" : "max-w-[var(--page-max)]";
 
   const pad =
-    "px-[var(--page-px)] pt-[var(--header-top)] max-lg:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] lg:pb-[calc(2rem+env(safe-area-inset-bottom,0px))]";
+    "px-[var(--page-px)] pt-[var(--header-top)] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]";
 
   const mergedClassName = [
     className,
@@ -44,8 +47,8 @@ export function DashboardScrollArea({
       <div
         className={
           lockViewport
-            ? "mx-auto flex min-h-0 min-w-0 w-full max-w-[1600px] flex-1 flex-col"
-            : "mx-auto min-w-0 w-full max-w-[1600px]"
+            ? `mx-auto flex min-h-0 min-w-0 w-full ${maxWidth} flex-1 flex-col`
+            : `mx-auto min-w-0 w-full ${maxWidth}`
         }
       >
         {children}

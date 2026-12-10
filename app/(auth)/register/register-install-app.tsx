@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PendingLabel } from "@/components/button-spinner";
 import {
   installAppFromGesture,
   isStandaloneDisplay,
   preparePwaInstall,
 } from "@/components/pwa-install";
+import { IconDownload } from "@/components/ui/icons";
 
 export { preparePwaInstall };
 
@@ -36,7 +38,7 @@ export function RegisterInstallApp() {
 
   if (standalone) {
     return (
-      <p className="rounded-lg bg-[var(--accent)]/10 px-3 py-2 text-sm text-[var(--foreground)]">
+      <p role="status" className="banner banner-success">
         La app ya está instalada en este celular.
       </p>
     );
@@ -47,17 +49,10 @@ export function RegisterInstallApp() {
       type="button"
       onClick={() => void install()}
       disabled={busy}
-      aria-label="Descargar app"
-      className="block w-full disabled:opacity-50"
+      className="btn btn-primary w-full"
     >
-      <img
-        src="/botondescarga.svg"
-        alt=""
-        width={1941}
-        height={536}
-        className="h-auto w-full"
-        decoding="async"
-      />
+      {busy ? null : <IconDownload />}
+      <PendingLabel pending={busy} idle="Instalar la app" busyLabel="Instalando…" variant="primary" />
     </button>
   );
 }

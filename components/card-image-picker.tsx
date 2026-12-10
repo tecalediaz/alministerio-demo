@@ -111,7 +111,7 @@ export function CardImagePicker({
       onDragOver={event => { event.preventDefault(); if (!disabled) setDragging(true); }}
       onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); if (!disabled) void takeFile(event.dataTransfer.files?.[0] ?? null); }}
-      className={`relative flex w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-dashed border-[var(--border)] ${frame} ${dragging ? "bg-[var(--accent)]/10" : "bg-[var(--muted-bg)]/40"} ${disabled ? "pointer-events-none opacity-60" : ""}`}>
+      className={`relative flex w-full cursor-pointer flex-col overflow-hidden rounded-lg border border-dashed border-[var(--border)] ${frame} ${dragging ? "bg-[var(--accent)]/10" : "bg-[var(--muted-bg)]/40"} ${disabled ? "pointer-events-none opacity-60" : ""}`}>
       {previewUrl ? <>
         {/* Local preview and remote proxy both bypass the image optimizer. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

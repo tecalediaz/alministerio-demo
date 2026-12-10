@@ -1,58 +1,57 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useMemo } from "react";
+import { Select } from "@/components/select";
 import { messageAreaPills } from "@/lib/messages/unanswered";
-import { btnGhost, btnSecondary } from "@/lib/ui/styles";
 
-function unansweredLabel(name: string, count: number) {
-  if (count <= 0) return undefined;
-  const noun = count === 1 ? "consulta sin respuesta" : "consultas sin respuesta";
-  return `${name}, ${count} ${noun}`;
-}
-
-export function MessageAreaFilter({
-  accounts,
-  unansweredByAccount,
-  totalUnanswered,
-  selected,
-  onSelect,
-}: {
+type AreaFilterProps = {
   accounts: { id: string; name: string }[];
-  unansweredByAccount: ReadonlyMap<string, number>;
-  totalUnanswered: number;
+  pendingByAccount: ReadonlyMap<string, number>;
+  totalPending: number;
   selected: string | null;
   onSelect: (id: string | null) => void;
-}) {
-  const strip = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ overflow: false, left: false, right: false });
-  const unansweredKey = `${totalUnanswered}:${accounts.map((account) => `${account.id}:${unansweredByAccount.get(account.id) ?? 0}`).join(",")}`;
-  useEffect(() => {
-    const node = strip.current;
-    if (!node) return;
-    const update = () => setEdges({ overflow: node.scrollWidth > node.clientWidth + 1, left: node.scrollLeft > 1, right: node.scrollLeft + node.clientWidth < node.scrollWidth - 1 });
-    update();
-    const resize = new ResizeObserver(update);
-    resize.observe(node);
-    node.addEventListener("scroll", update, { passive: true });
-    return () => { resize.disconnect(); node.removeEventListener("scroll", update); };
-  }, [unansweredKey]);
-  function move(direction: number) {
-    const node = strip.current;
-    if (node) node.scrollBy({ left: direction * node.clientWidth * 0.7, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }
-  const options = messageAreaPills(accounts, unansweredByAccount, totalUnanswered);
-  return <nav aria-label="Filtrar mensajes por área" className="isolate flex min-w-0 items-center gap-2">
-    {edges.overflow && <button type="button" className={`${btnGhost} !size-9 shrink-0 !p-0`} aria-label="Ver áreas anteriores" disabled={!edges.left} onClick={() => move(-1)}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg></button>}
-    <div className="relative min-w-0 flex-1 overflow-hidden">
-      <div ref={strip} className="flex min-w-0 gap-2 overflow-x-auto px-3 pt-3 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {options.map((account) => <button type="button" key={account.id ?? "all"} aria-pressed={selected === account.id} aria-label={unansweredLabel(account.name, account.unanswered)} onClick={(event) => { onSelect(account.id); event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); }} className={`${btnSecondary} relative shrink-0 ${selected === account.id ? "!bg-[var(--accent)]/10 !text-[var(--accent)]" : ""}`}>
-          {account.name}
-          {account.unanswered > 0 ? <span aria-hidden="true" className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-xs font-semibold leading-none tabular-nums text-[var(--accent-fg)] ring-2 ring-[var(--background)]">{account.unanswered}</span> : null}
-        </button>)}
-      </div>
-      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[var(--background)] to-transparent transition-opacity duration-200 ${edges.left ? "opacity-100" : "opacity-0"}`} />
-      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[var(--background)] to-transparent transition-opacity duration-200 ${edges.right ? "opacity-100" : "opacity-0"}`} />
-    </div>
-    {edges.overflow && <button type="button" className={`${btnGhost} !size-9 shrink-0 !p-0`} aria-label="Ver más áreas" disabled={!edges.right} onClick={() => move(1)}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>}
-  </nav>;
+};
+
+function pendingText(count: number) {
+  return count === 1 ? "1 consulta pendiente" : `${count} consultas pendientes`;
+}
+
+/** Escritorio: lista fija de áreas. Primero "Todas", después las que tienen pendientes y al final el resto. */
+export function MessageAreaList({ accounts, pendingByAccount, totalPending, selected, onSelect }: AreaFilterProps) {
+  const options = messageAreaPills(accounts, pendingByAccount, totalPending);
+  return (
+    <nav aria-label="Filtrar mensajes por área">
+      <p className="mb-1 px-2.5 text-xs font-medium text-[var(--muted)]">Áreas</p>
+      <ul className="grid gap-0.5">
+        {options.map((option) => {
+          const active = selected === option.id;
+          return (
+            <li key={option.id ?? "all"}>
+              <button
+                type="button"
+                aria-current={active ? "true" : undefined}
+                onClick={() => onSelect(option.id)}
+                className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] ${active ? "bg-[var(--accent-bg)] font-medium text-[var(--accent-text)]" : "text-[var(--foreground)] hover:bg-[var(--muted-bg)]"}`}
+              >
+                <span className="min-w-0 break-words">{option.name}</span>
+                <span className={`count shrink-0 tabular-nums ${option.pending > 0 ? "count-alert" : ""}`} aria-label={pendingText(option.pending)}>{option.pending}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Tablet y celular: las mismas áreas en un desplegable, con el contador en la etiqueta. */
+export function MessageAreaSelect({ accounts, pendingByAccount, totalPending, selected, onSelect, className }: AreaFilterProps & { className?: string }) {
+  const options = useMemo(
+    () => messageAreaPills(accounts, pendingByAccount, totalPending).map((option) => ({
+      value: option.id ?? "",
+      label: option.pending > 0 ? `${option.name} (${option.pending})` : option.name,
+    })),
+    [accounts, pendingByAccount, totalPending],
+  );
+  return <Select options={options} value={selected ?? ""} onChange={(value) => onSelect(value || null)} aria-label="Filtrar mensajes por área" className={className} />;
 }

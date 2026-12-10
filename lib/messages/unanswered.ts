@@ -1,17 +1,22 @@
-/** Consulta sin respuesta: la bandeja mira `reply_text`, no el estado interno. */
+import { isPendingCase, type CaseStateInput } from "./case-state";
+
+/** Consulta sin texto de respuesta. Para saber si está pendiente usá `isPendingCase`: una respuesta sin enviar también lo está. */
 export function messageHasNoReply(replyText: string | null | undefined) {
   return !replyText?.trim();
 }
 
-/** Cuenta consultas sin respuesta de las áreas visibles. Una cuenta ajena no entra en el total. */
-export function areaUnansweredCounts(
+/**
+ * Cuenta por área las consultas pendientes (sin respuesta o con respuesta lista sin enviar).
+ * Una cuenta ajena no entra en el total.
+ */
+export function areaPendingCounts(
   accounts: { id: string }[],
-  rows: { accountId: string; replyText: string | null | undefined }[],
+  rows: (CaseStateInput & { accountId: string })[],
 ) {
   const byAccount = new Map<string, number>();
   for (const account of accounts) byAccount.set(account.id, 0);
   for (const row of rows) {
-    if (!byAccount.has(row.accountId) || !messageHasNoReply(row.replyText)) continue;
+    if (!byAccount.has(row.accountId) || !isPendingCase(row)) continue;
     byAccount.set(row.accountId, (byAccount.get(row.accountId) ?? 0) + 1);
   }
   let total = 0;
@@ -22,7 +27,7 @@ export function areaUnansweredCounts(
 export type MessageAreaPill = {
   id: string | null;
   name: string;
-  unanswered: number;
+  pending: number;
 };
 
 /**
@@ -32,16 +37,16 @@ export type MessageAreaPill = {
  */
 export function messageAreaPills(
   accounts: readonly { id: string; name: string }[],
-  unansweredByAccount: ReadonlyMap<string, number>,
-  totalUnanswered: number,
+  pendingByAccount: ReadonlyMap<string, number>,
+  totalPending: number,
 ): MessageAreaPill[] {
-  const pending: MessageAreaPill[] = [];
+  const withPending: MessageAreaPill[] = [];
   const rest: MessageAreaPill[] = [];
   for (const account of accounts) {
-    const unanswered = unansweredByAccount.get(account.id) ?? 0;
-    const pill: MessageAreaPill = { id: account.id, name: account.name, unanswered };
-    if (unanswered > 0) pending.push(pill);
+    const pending = pendingByAccount.get(account.id) ?? 0;
+    const pill: MessageAreaPill = { id: account.id, name: account.name, pending };
+    if (pending > 0) withPending.push(pill);
     else rest.push(pill);
   }
-  return [{ id: null, name: "Todas las áreas", unanswered: totalUnanswered }, ...pending, ...rest];
+  return [{ id: null, name: "Todas las áreas", pending: totalPending }, ...withPending, ...rest];
 }

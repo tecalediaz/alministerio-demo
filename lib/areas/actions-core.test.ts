@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { AREA_SUGGESTIONS, type AreaDraft } from "./catalog";
+import { AREA_SUGGESTIONS, areaDeleteDecision, type AreaDeleteCounts, type AreaDraft } from "./catalog";
 import type { AreaStore } from "./store";
 import { deleteAreaCatalog, saveAreaCatalog } from "./actions-core";
 
@@ -20,7 +20,7 @@ function validDraft(): AreaDraft {
 
 function fakeStore(
   onWrite: () => void,
-  counts: { tramites: number; destacados: number } = { tramites: 0, destacados: 0 },
+  counts: AreaDeleteCounts = { tramites: 0, destacados: 0, solicitudes: 0, eventos: 0 },
 ): AreaStore {
   return {
     async listAreas() {
@@ -82,9 +82,31 @@ test("invalid sede does not open the store write", async () => {
 
 test("archived tramite blocks delete before any store delete", async () => {
   let deleted = 0;
-  const store = fakeStore(() => { deleted += 1; }, { tramites: 1, destacados: 0 });
+  const store = fakeStore(() => { deleted += 1; }, { tramites: 1, destacados: 0, solicitudes: 0, eventos: 0 });
   const removed = await deleteAreaCatalog({ roleSlug: "admin" }, "id", { store });
   assert.equal(removed.ok, false);
   assert.match(removed.ok ? "" : removed.error, /Página Web/);
   assert.equal(deleted, 0);
+});
+
+test("calendar events and received submissions also block delete", async () => {
+  let deleted = 0;
+  const withEvents = await deleteAreaCatalog({ roleSlug: "admin" }, "id", { store: fakeStore(() => { deleted += 1; }, { tramites: 0, destacados: 0, solicitudes: 0, eventos: 2 }) });
+  const withSubmissions = await deleteAreaCatalog({ roleSlug: "admin" }, "id", { store: fakeStore(() => { deleted += 1; }, { tramites: 0, destacados: 0, solicitudes: 3, eventos: 0 }) });
+  assert.match(withEvents.ok ? "" : withEvents.error, /2 eventos en la Agenda/);
+  assert.match(withSubmissions.ok ? "" : withSubmissions.error, /3 solicitudes/);
+  assert.equal(deleted, 0);
+});
+
+test("empty area deletes and returns its cover key", async () => {
+  const removed = await deleteAreaCatalog({ roleSlug: "admin" }, "id", { store: fakeStore(() => {}) });
+  assert.deepEqual(removed, { ok: true, coverKey: null });
+});
+
+test("delete decision lists everything to move", () => {
+  const decision = areaDeleteDecision({ tramites: 1, destacados: 2, solicitudes: 0, eventos: 1 });
+  assert.equal(decision.ok, false);
+  const error = decision.ok ? "" : decision.error;
+  assert.match(error, /1 trámite \(contando los eliminados\) y 2 destacados/);
+  assert.match(error, /1 evento en la Agenda/);
 });

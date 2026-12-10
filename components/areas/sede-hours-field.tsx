@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { TimePicker } from "@/components/datetime-pickers";
-import { btnGhost, labelClass } from "@/lib/ui/styles";
+import { IconPlus } from "@/components/ui/icons";
 import {
   formatSedeHours,
   parseSedeHours,
@@ -11,16 +11,17 @@ import {
 } from "@/lib/sede-hours";
 
 const DAYS = [
-  { id: 1, short: "Lun", name: "lunes" },
-  { id: 2, short: "Mar", name: "martes" },
-  { id: 3, short: "Mié", name: "miércoles" },
-  { id: 4, short: "Jue", name: "jueves" },
-  { id: 5, short: "Vie", name: "viernes" },
-  { id: 6, short: "Sáb", name: "sábado" },
-  { id: 0, short: "Dom", name: "domingo" },
+  { id: 1, initial: "L", short: "Lun", name: "Lunes" },
+  { id: 2, initial: "M", short: "Mar", name: "Martes" },
+  { id: 3, initial: "M", short: "Mié", name: "Miércoles" },
+  { id: 4, initial: "J", short: "Jue", name: "Jueves" },
+  { id: 5, initial: "V", short: "Vie", name: "Viernes" },
+  { id: 6, initial: "S", short: "Sáb", name: "Sábado" },
+  { id: 0, initial: "D", short: "Dom", name: "Domingo" },
 ] as const;
 
 const EMPTY_BLOCK: SedeHoursBlock = { days: [], start: "08:00", end: "16:00" };
+const MAX_BLOCKS = 4;
 
 function sortDays(days: number[]) {
   return [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
@@ -48,17 +49,16 @@ function ShiftRange({
   const startId = `${id}-${index}-${shift}-start`;
   const endId = `${id}-${index}-${shift}-end`;
   return (
-    <div className="mt-4">
-      <p className={labelClass}>{label}</p>
-      <div className="mt-2 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end">
+    <div className="min-w-0">
+      <p className="text-[13px] font-medium text-[var(--foreground)]">{label}</p>
+      <div className="mt-1 grid grid-cols-2 gap-2">
         <div className="min-w-0">
-          <label htmlFor={startId} className={labelClass}>Desde</label>
-          <TimePicker compact id={startId} className="mt-2" disabled={disabled} value={start} onChange={(next) => onChange(next, end)} />
+          <label htmlFor={startId} className="field-label font-normal text-[var(--muted)]">Desde</label>
+          <TimePicker compact id={startId} disabled={disabled} value={start} onChange={(next) => onChange(next, end)} />
         </div>
-        <span className="hidden pb-2 text-sm text-[var(--muted)] sm:block" aria-hidden>a</span>
         <div className="min-w-0">
-          <label htmlFor={endId} className={labelClass}>Hasta</label>
-          <TimePicker compact id={endId} className="mt-2" disabled={disabled} value={end} onChange={(next) => onChange(start, next)} />
+          <label htmlFor={endId} className="field-label font-normal text-[var(--muted)]">Hasta</label>
+          <TimePicker compact id={endId} disabled={disabled} value={end} onChange={(next) => onChange(start, next)} />
         </div>
       </div>
     </div>
@@ -91,69 +91,127 @@ export function SedeHoursField({
   return (
     <div className="col-span-full min-w-0">
       <input type="hidden" name="hours" value={stored} />
-      <p id={id} className={labelClass}>Días y horarios de atención</p>
-      <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
-        Activá los días en los que atiende el área. Las horas son de Argentina.
+      <p id={id} className="field-label">Días y horarios de atención</p>
+      <p className="text-xs text-[var(--muted)]">
+        Marcá los días en los que atiende el área. Las horas son de Argentina.
       </p>
       {parsed.legacy && !edited ? (
-        <p className="mt-3 text-sm text-[var(--muted)]">Horario cargado antes: “{parsed.legacy}”. Al activar un día, se reemplaza.</p>
+        <p className="banner banner-info mt-2">
+          Horario cargado antes: “{parsed.legacy}”. Al marcar un día, se reemplaza.
+        </p>
       ) : null}
-      <div className="mt-4 space-y-4">
-        {blocks.map((block, index) => (
-          <fieldset key={index} disabled={disabled} className="min-w-0 rounded-2xl border border-[var(--border)] p-3 sm:p-4">
-            <legend className="px-1 text-xs font-medium text-[var(--muted)]">{blocks.length > 1 ? `Horario ${index + 1}` : "Días"}</legend>
-            <div className="flex flex-wrap gap-2">
-              {DAYS.map((day) => {
-                const pressed = block.days.includes(day.id);
-                return (
-                  <button
-                    key={day.id}
-                    type="button"
-                    aria-pressed={pressed}
-                    aria-label={`${pressed ? "Desactivar" : "Activar"} ${day.name}`}
-                    className={`h-10 min-w-12 rounded-full px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${pressed ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"}`}
-                    onClick={() => update(index, {
-                      ...block,
-                      days: pressed ? block.days.filter((value) => value !== day.id) : sortDays([...block.days, day.id]),
-                    })}
-                  >
-                    {day.short}
-                  </button>
-                );
-              })}
-            </div>
-            <ShiftRange id={id} index={index} label="Primer turno" start={block.start} end={block.end} disabled={disabled || block.days.length === 0} onChange={(start, end) => update(index, { ...block, start, end })} />
-            {block.secondStart && block.secondEnd ? (
-              <ShiftRange id={id} index={index} shift="second" label="Segundo turno" start={block.secondStart} end={block.secondEnd} disabled={disabled || block.days.length === 0} onChange={(secondStart, secondEnd) => update(index, { ...block, secondStart, secondEnd })} />
-            ) : null}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={btnGhost}
-                aria-pressed={Boolean(block.secondStart)}
-                disabled={disabled}
-                onClick={() => update(index, block.secondStart ? { days: block.days, start: block.start, end: block.end } : { ...block, secondStart: "17:00", secondEnd: "20:00" })}
-              >
-                {block.secondStart ? "Quitar segundo turno" : "Agregar segundo turno"}
-              </button>
-              {blocks.length > 1 ? (
-                <button type="button" className={btnGhost} onClick={() => { if (block.days.length) setEdited(true); setBlocks((current) => current.filter((_, blockIndex) => blockIndex !== index)); }}>
-                  Quitar horario
-                </button>
+      <div className="mt-2 space-y-2">
+        {blocks.map((block, index) => {
+          const noDays = block.days.length === 0;
+          return (
+            <fieldset key={index} disabled={disabled} className="min-w-0 rounded-md border border-[var(--border)] p-3">
+              <legend className="px-1 text-xs font-medium text-[var(--muted)]">
+                {blocks.length > 1 ? `Horario ${index + 1}` : "Horario"}
+              </legend>
+              <div role="group" aria-label="Días" className="grid grid-cols-7 gap-1 sm:max-w-md">
+                {DAYS.map((day) => {
+                  const pressed = block.days.includes(day.id);
+                  return (
+                    <button
+                      key={day.id}
+                      type="button"
+                      aria-pressed={pressed}
+                      aria-label={day.name}
+                      title={day.name}
+                      className={`flex h-[var(--control-h)] min-w-0 items-center justify-center rounded-md border text-[13px] font-medium transition-colors disabled:opacity-60 ${
+                        pressed
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                          : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted-bg)]"
+                      }`}
+                      onClick={() =>
+                        update(index, {
+                          ...block,
+                          days: pressed ? block.days.filter((value) => value !== day.id) : sortDays([...block.days, day.id]),
+                        })
+                      }
+                    >
+                      <span aria-hidden className="sm:hidden">{day.initial}</span>
+                      <span aria-hidden className="max-sm:hidden">{day.short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {noDays ? (
+                <p className="field-help">Marcá al menos un día para cargar las horas.</p>
               ) : null}
-            </div>
-          </fieldset>
-        ))}
+              <div className="mt-3 grid gap-3 sm:max-w-md">
+                <ShiftRange
+                  id={id}
+                  index={index}
+                  label="Primer turno"
+                  start={block.start}
+                  end={block.end}
+                  disabled={disabled || noDays}
+                  onChange={(start, end) => update(index, { ...block, start, end })}
+                />
+                {block.secondStart && block.secondEnd ? (
+                  <ShiftRange
+                    id={id}
+                    index={index}
+                    shift="second"
+                    label="Segundo turno"
+                    start={block.secondStart}
+                    end={block.secondEnd}
+                    disabled={disabled || noDays}
+                    onChange={(secondStart, secondEnd) => update(index, { ...block, secondStart, secondEnd })}
+                  />
+                ) : null}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={disabled}
+                  onClick={() =>
+                    update(
+                      index,
+                      block.secondStart
+                        ? { days: block.days, start: block.start, end: block.end }
+                        : { ...block, secondStart: "17:00", secondEnd: "20:00" },
+                    )
+                  }
+                >
+                  {block.secondStart ? "Quitar segundo turno" : "Agregar segundo turno"}
+                </button>
+                {blocks.length > 1 ? (
+                  <button
+                    type="button"
+                    className="btn btn-danger-quiet btn-sm"
+                    onClick={() => {
+                      if (block.days.length) setEdited(true);
+                      setBlocks((current) => current.filter((_, blockIndex) => blockIndex !== index));
+                    }}
+                  >
+                    Quitar horario
+                  </button>
+                ) : null}
+              </div>
+            </fieldset>
+          );
+        })}
       </div>
-      <button
-        type="button"
-        className={`${btnGhost} mt-3`}
-        disabled={disabled || blocks.length >= 4}
-        onClick={() => setBlocks((current) => [...current, { ...EMPTY_BLOCK }])}
-      >
-        Agregar otro horario
-      </button>
-      {error || liveError ? <p role="alert" className="mt-2 text-sm text-[var(--destructive)]">{error || liveError}</p> : null}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          disabled={disabled || blocks.length >= MAX_BLOCKS}
+          onClick={() => setBlocks((current) => [...current, { ...EMPTY_BLOCK }])}
+        >
+          <IconPlus size={14} />
+          Agregar otro horario
+        </button>
+        <p className="text-xs text-[var(--muted)]">
+          {blocks.length >= MAX_BLOCKS
+            ? `Llegaste al máximo de ${MAX_BLOCKS} horarios.`
+            : "Usalo si algunos días tienen otro horario."}
+        </p>
+      </div>
+      {error || liveError ? <p role="alert" className="field-error">{error || liveError}</p> : null}
     </div>
   );
 }

@@ -2,6 +2,8 @@ import {sql} from 'drizzle-orm';import {PgDialect} from 'drizzle-orm/pg-core';
 import {canReadCalendarScope,type CalendarActor} from './al-calendario/calendar-access';
 import {calendarScopeGuard} from './al-calendario/calendar-scope-query';
 type AreaChoice={slug:string;name:string};
+/** El inicio cuenta solo lo recibido en estos días: recorre el índice por área y fecha, no todo el historial. */
+export const AREA_DASHBOARD_RECENT_DAYS=30;
 export type AreaDashboardSummary={areaSlug:string;areaName:string;published:number;drafts:number;requests:number;registrations:number;bookings:number};
 export function buildAreaDashboardQuery(actor:CalendarActor,areas:readonly AreaChoice[],areaSlug?:string){
  if(areaSlug&&!canReadCalendarScope(actor,areaSlug,areas))throw Error('No tenés acceso a esa área.');
@@ -18,7 +20,8 @@ export function buildAreaDashboardQuery(actor:CalendarActor,areas:readonly AreaC
  SELECT s.area_slug,count(*) FILTER(WHERE t.kind='form')::int requests,
  count(*) FILTER(WHERE t.kind='inscripcion')::int registrations,
  count(*) FILTER(WHERE t.kind IN ('turnos','actividad'))::int bookings
- FROM site_tramite_submissions s JOIN allowed a ON a.slug=s.area_slug JOIN site_tramites t ON t.id=s.tramite_id GROUP BY s.area_slug
+ FROM site_tramite_submissions s JOIN allowed a ON a.slug=s.area_slug JOIN site_tramites t ON t.id=s.tramite_id
+ WHERE s.created_at >= now() - interval '${sql.raw(String(AREA_DASHBOARD_RECENT_DAYS))} days' GROUP BY s.area_slug
  ) SELECT a.slug AS "areaSlug",a.name AS "areaName",coalesce(t.published,0)::int published,coalesce(t.drafts,0)::int drafts,
  coalesce(r.requests,0)::int requests,coalesce(r.registrations,0)::int registrations,coalesce(r.bookings,0)::int bookings
  FROM allowed a LEFT JOIN tramites t ON t.area_slug=a.slug LEFT JOIN received r ON r.area_slug=a.slug ORDER BY a.name`);

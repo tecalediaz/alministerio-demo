@@ -14,7 +14,7 @@ export default async function DifusionPage() {
 
   return (
     <div>
-      <PageHeader title="Difusión" />
+      <PageHeader title="Difusión" description="Armá un mensaje para WhatsApp con un título resumido y los enlaces de la publicación." />
       <DifusionClient />
     </div>
   );

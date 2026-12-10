@@ -133,6 +133,22 @@ export function paginaHrefForSection(session:PaginaSession,section:PaginaSection
   return location ? paginaHref(location.section,location.scope) : '/';
 }
 
+/**
+ * Destino de una sección desde la navegación lateral: conserva el área en la que se está
+ * trabajando si la sección existe ahí; si no, usa la primera área donde sí existe.
+ */
+export function paginaEntryHref(session:PaginaSession,section:PaginaSection, areas: readonly AreaChoice[], currentArea?:string|null):string|null {
+  if (!canAccessPaginaWeb(session, areas)) return null;
+  const options = paginaScopeOptions(session, areas).map((option) => parsePaginaScope(option.value, areas)).filter((scope): scope is PaginaScope => Boolean(scope));
+  const has = (scope:PaginaScope) => visiblePaginaTabs(session,scope,areas).some((tab) => tab.id === section);
+  const current = parsePaginaScope(currentArea, areas);
+  if (current && options.some((scope) => scopeParam(scope) === scopeParam(current)) && has(current)) return paginaHref(section,current);
+  const fallback = defaultPaginaScope(session, areas);
+  if (fallback && has(fallback)) return paginaHref(section,fallback);
+  const first = options.find(has);
+  return first ? paginaHref(section,first) : null;
+}
+
 export function paginaHrefForScopeChange(session:PaginaSession,currentSection:PaginaSection,nextScopeValue:string, areas: readonly AreaChoice[]):string {
   return paginaHrefForSection(session,currentSection,areas,nextScopeValue);
 }

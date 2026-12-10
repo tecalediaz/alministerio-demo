@@ -86,8 +86,6 @@ const COORD_PAIR_ERROR = "Completá latitud y longitud, o dejalas vacías.";
 const SEDE_LIMIT_ERROR = "Solo se puede cargar una sede.";
 const SLUG_TAKEN_ERROR = "Ese identificador ya está usado.";
 const SUGGESTION_TAKEN_ERROR = "Esa sugerencia ya fue creada.";
-const DELETE_BLOCKED_ERROR =
-  "Esta área tiene trámites o destacados. Vacialos en Página Web antes de eliminarla.";
 const AREA_NAME_MAX = 160;
 const AREA_SUMMARY_MAX = 2000;
 const SEDE_NAME_MAX = 120;
@@ -284,9 +282,31 @@ export function canManageAreaCatalog(roleSlug: string): boolean {
   return roleSlug === "admin";
 }
 
-export function areaDeleteDecision(counts: { tramites: number; destacados: number }): { ok: true } | { ok: false; error: string } {
-  if (counts.tramites > 0 || counts.destacados > 0) return { ok: false, error: DELETE_BLOCKED_ERROR };
-  return { ok: true };
+/** Lo que todavía depende del área. Los trámites incluyen los eliminados (su historial apunta al área). */
+export type AreaDeleteCounts = { tramites: number; destacados: number; solicitudes: number; eventos: number };
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * Un área con contenido, solicitudes o eventos no se elimina: el mensaje dice qué hay y dónde
+ * moverlo o borrarlo. Las solicitudes recibidas se conservan siempre, así que la bloquean.
+ */
+export function areaDeleteDecision(counts: AreaDeleteCounts): { ok: true } | { ok: false; error: string } {
+  const steps: string[] = [];
+  if (counts.tramites > 0 || counts.destacados > 0) {
+    const what = [
+      counts.tramites > 0 ? plural(counts.tramites, "trámite (contando los eliminados)", "trámites (contando los eliminados)") : null,
+      counts.destacados > 0 ? plural(counts.destacados, "destacado", "destacados") : null,
+    ].filter(Boolean).join(" y ");
+    steps.push(`Tiene ${what}: movelos a otra área o retiralos en Página Web.`);
+  }
+  if (counts.eventos > 0) {
+    steps.push(`Tiene ${plural(counts.eventos, "evento", "eventos")} en la Agenda: pasalos a otra área o eliminalos.`);
+  }
+  if (counts.solicitudes > 0) {
+    steps.push(`Recibió ${plural(counts.solicitudes, "solicitud", "solicitudes")} por el sitio, que se conservan: mientras existan, el área no se puede eliminar.`);
+  }
+  return steps.length ? { ok: false, error: `No se puede eliminar esta área. ${steps.join(" ")}` } : { ok: true };
 }
 
 export function remainingSuggestions(existingSlugs: ReadonlySet<string>): AreaSuggestion[] {

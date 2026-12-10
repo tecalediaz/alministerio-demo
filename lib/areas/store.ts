@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   alCalendarEvents,
@@ -7,16 +7,17 @@ import {
   siteAreaSedes,
   siteGestiones,
   siteTramites,
+  siteTramiteSubmissions,
   socialAccountDocs,
   userAreaMemberships,
 } from "@/db/schema";
-import type { AreaRecord, ParsedArea, SedeRecord } from "./catalog";
+import type { AreaDeleteCounts, AreaRecord, ParsedArea, SedeRecord } from "./catalog";
 
 export type AreaStore = {
   listAreas(): Promise<AreaRecord[]>;
   getArea(id: string): Promise<{ area: AreaRecord; sedes: SedeRecord[] } | null>;
   listAccountOptions(): Promise<{ id: string; name: string }[]>;
-  countsForSlug(slug: string): Promise<{ tramites: number; destacados: number }>;
+  countsForSlug(slug: string): Promise<AreaDeleteCounts>;
   save(areaId: string | null, value: ParsedArea, cover: { url: string | null; key: string | null } | undefined): Promise<{ id: string }>;
   deleteArea(id: string): Promise<void>;
 };
@@ -81,16 +82,20 @@ export function createAreaStore(db: ReturnType<typeof getDb>): AreaStore {
     },
 
     async countsForSlug(slug) {
-      const tramitesQuery = db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(siteTramites)
-        .where(and(eq(siteTramites.areaSlug, slug), isNull(siteTramites.deletedAt)));
-      const destacadosQuery = db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(siteGestiones)
-        .where(eq(siteGestiones.areaSlug, slug));
-      const [[tramites], [destacados]] = await Promise.all([tramitesQuery, destacadosQuery]);
-      return { tramites: tramites?.count ?? 0, destacados: destacados?.count ?? 0 };
+      const count = sql<number>`count(*)::int`;
+      // Los trámites eliminados también cuentan: siguen apuntando al área.
+      const [[tramites], [destacados], [solicitudes], [eventos]] = await Promise.all([
+        db.select({ count }).from(siteTramites).where(eq(siteTramites.areaSlug, slug)),
+        db.select({ count }).from(siteGestiones).where(eq(siteGestiones.areaSlug, slug)),
+        db.select({ count }).from(siteTramiteSubmissions).where(eq(siteTramiteSubmissions.areaSlug, slug)),
+        db.select({ count }).from(alCalendarEvents).where(eq(alCalendarEvents.areaSlug, slug)),
+      ]);
+      return {
+        tramites: tramites?.count ?? 0,
+        destacados: destacados?.count ?? 0,
+        solicitudes: solicitudes?.count ?? 0,
+        eventos: eventos?.count ?? 0,
+      };
     },
 
     async save(areaId, value, cover) {
@@ -160,7 +165,7 @@ export function createAreaStore(db: ReturnType<typeof getDb>): AreaStore {
         await tx.delete(siteAreas).where(eq(siteAreas.id, id));
         await tx.delete(siteAreaContent).where(eq(siteAreaContent.areaSlug, area.slug));
         await tx.delete(userAreaMemberships).where(eq(userAreaMemberships.areaSlug, area.slug));
-        await tx.update(alCalendarEvents).set({ areaSlug: null, updatedAt: new Date() }).where(eq(alCalendarEvents.areaSlug, area.slug));
+        // Los eventos del área no se pasan a la agenda general: si los hay, la eliminación se bloquea antes.
       });
     },
   };
